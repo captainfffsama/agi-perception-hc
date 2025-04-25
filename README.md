@@ -33,6 +33,13 @@
     C:\Windows\System32\drivers\etc\hosts
     120.26.150.43    hc-agi-02
     ```
+    C:/Users/Admin/.ssh/config 配置
+    ```
+    Host hc-agi-02
+        HostName 120.26.150.43
+        User 名字
+        Port 40022
+    ```
 
 ### 2. 免密设置
     生成本地密钥

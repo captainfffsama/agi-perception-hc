@@ -129,6 +129,7 @@ class CloudpointRegistration:
         
         return transform
 
+    # 设置一个坐标轴(用于可视化)
     def set_coordinate(self, origin):
         coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(
             size=0.25,  # 坐标轴大小为物体最大尺寸的20%
@@ -157,6 +158,17 @@ class CloudpointRegistration:
         coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
 
         return coordinate_frame
+
+    def depth_to_pointcloud(self, depth_img, mask=None):
+        # 把深度图转换为点云
+        h, w = depth_img.shape
+        u, v = np.meshgrid(np.arange(w), np.arange(h))
+        z = depth_img
+        x = (u - self.cx) * z / self.fx
+        y = (v - self.cy) * z / self.fy
+        valid = (z > 0) if mask is None else (z > 0) & (mask > 0)
+        points = np.stack((x[valid], y[valid], z[valid]), axis=-1)
+        return points
 
 if __name__ == "__main__":
     # 初始化

@@ -1,4 +1,4 @@
-from control_word import ControlWord
+from basic.control_word import ControlWord
 import redis
 
 class PostureSend:

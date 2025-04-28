@@ -21,33 +21,12 @@
 ---
 ## 项目启动
 
-### 1. 配置本地git
+### 1. 配置git
 
-    config配置
-    ```bash
-    git config --global user.name "your_name"
-    git config --global user.email "your_email"
-    ```
-    hosts加入域名解析, 如果没有hosts文件, 自己建立一个, 如果是linux系统方法差不多
-    ```bash
-    C:\Windows\System32\drivers\etc\hosts
-    120.26.150.43    hc-agi-02
-    ```
-    C:/Users/Admin/.ssh/config 配置
-    ```
-    Host hc-agi-02
-        HostName 120.26.150.43
-        User 名字
-        Port 40022
-    ```
+    这部分在test/阿里云git和ssh配置.md
 
 ### 2. 免密设置
-    生成本地密钥
-    ```bash
-    ssh-keygen -t rsa -b 4096 -C "your_name"
-    ```
-    在服务器的 ```~/.ssh/authorized_keys``` 添加公钥, ```C:/Users/Admin/.ssh/id_rsa.pub```里面的内容全选, 注意是新的一行追加, 原先的不要删除.
-    测试 ```ssh -T -p 40022 your_name@hc-agi-02```, 这一步应该不需要密码了, 因为已经添加了公钥了.
+    
 
 ### 3. 克隆代码
     ```bash

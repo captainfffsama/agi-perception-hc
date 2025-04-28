@@ -21,25 +21,6 @@ import threading
 import numpy as np
 import cv2
 
-
-bFirst = True
-
-def onnx_run(session, image, resize_H, resize_W, input_name, output_names, show_out_shape=False):
-    
-    image_infer = image.copy()
-    image_infer = cv2.resize(image_infer, (resize_W, resize_H))
-    image_infer = cv2.cvtColor(image_infer, cv2.COLOR_BGR2RGB)
-    image_infer = np.array(image_infer).astype(np.float32) / 255.0
-    image_infer = image_infer.transpose(2, 0, 1)
-    image_infer = np.expand_dims(image_infer, axis=0)
-    
-    pred, proto = session.run(output_names, {input_name: image_infer})
-    if show_out_shape:
-        print(pred.shape)
-        print(proto.shape)
-
-    return pred, proto
-
 class HawkDepth(object):
 
     def __init__(self):
@@ -69,8 +50,6 @@ class HawkDepth(object):
 
     def openDevice(self):
 
-
-
         self.__context = BerxelHawkContext()
 
         if self.__context is None:
@@ -84,8 +63,6 @@ class HawkDepth(object):
         if len(self.__deviceList) <  1:
             print("can not find device")
             return False
-
-
 
         print("vid : ", self.__deviceList[0].vendorId)
         print("pid : ", self.__deviceList[0].productId)
@@ -168,20 +145,20 @@ class HawkDepth(object):
             print("start stream failed")
             return False
 
-    def parse_camera_params(self, rotate_data, translation_data):
-        # 解析旋转矩阵 (3x3)
-        rotate_matrix = []
-        for i in range(0, 36, 4):
-            value = struct.unpack('f', rotate_data[i:i+4])[0]
-            rotate_matrix.append(value)
+    # def parse_camera_params(self, rotate_data, translation_data):
+    #     # 解析旋转矩阵 (3x3)
+    #     rotate_matrix = []
+    #     for i in range(0, 36, 4):
+    #         value = struct.unpack('f', rotate_data[i:i+4])[0]
+    #         rotate_matrix.append(value)
         
-        # 解析平移向量 (3x1)
-        translation_vector = []
-        for i in range(0, 12, 4):
-            value = struct.unpack('f', translation_data[i:i+4])[0]
-            translation_vector.append(value)
+    #     # 解析平移向量 (3x1)
+    #     translation_vector = []
+    #     for i in range(0, 12, 4):
+    #         value = struct.unpack('f', translation_data[i:i+4])[0]
+    #         translation_vector.append(value)
         
-        return rotate_matrix, translation_vector
+    #     return rotate_matrix, translation_vector
 
     # 3: read Frame
 

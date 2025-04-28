@@ -1,5 +1,5 @@
 # 流程测试
-
+import platform
 
 from basic.berxel_video import *
 
@@ -26,25 +26,30 @@ if __name__ == '__main__':
 
     depthView.shoutdown()
 
+    # 获取当前系统信息
+    system_info = platform.system()
+    print(f"当前系统: {system_info}")
 
-    print(' test onnxruntime yolo-seg ')
-    try:
-        from basic.yolo_segment import *
+    if system_info == "Windows":
 
-        ort_seg_session = YOLO_Segment()
-        result = ort_seg_session.predict(img)
+        print(' test onnxruntime yolo-seg ')
+        try:
+            from basic.yolo_segment import *
 
-    except Exception as e:
-        print(f"onnxruntime error: {e}")
+            ort_seg_session = YOLO_Segment()
+            result = ort_seg_session.predict(img)
 
-    print(' test tensorrt yolo-seg ')
-    try:
-        import tensorrt as trt
+        except Exception as e:
+            print(f"onnxruntime error: {e}")
 
-    except Exception as e:
-        print(f"tensorrt error: {e}")
+    if system_info == "Linux":
 
-        
+        print(' test tensorrt yolo-seg ')
+        try:
+            import tensorrt as trt
+
+        except Exception as e:
+            print(f"tensorrt error: {e}")
 
     print(' test icp ')
     try:

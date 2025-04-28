@@ -78,6 +78,6 @@ if __name__ == '__main__':
         from basic.posture_send import *
 
         posture_send = PostureSend()
-        posture_send.send_posture()
+        posture_send.send_posture([1,2,3])
     except Exception as e:
         print(f"posture send error: {e}")

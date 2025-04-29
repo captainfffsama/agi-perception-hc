@@ -353,14 +353,20 @@ class YOLO_Segment:
                 scores = scores.cpu().numpy()
                 masks = masks.cpu().numpy()
                 labels = labels.cpu().numpy()
+            
+            if len(boxes) > 0:
+                boxes = boxes.astype(np.int64)
+                masks = [cv2.resize(mask, (YoloArgs.input_shape[1], YoloArgs.input_shape[0]), interpolation=cv2.INTER_LINEAR) for mask in masks]
+                masks = [(cv2.resize(mask[:unpad_sz[1], :unpad_sz[0]], ori_sz, interpolation=cv2.INTER_LINEAR)>0.5).astype(np.uint8) for mask in masks]
+                masks = np.stack(masks, axis=0)
 
-            boxes = boxes.astype(np.int64)
-            masks = [cv2.resize(mask, (YoloArgs.input_shape[1], YoloArgs.input_shape[0]), interpolation=cv2.INTER_LINEAR) for mask in masks]
-            masks = [(cv2.resize(mask[:unpad_sz[1], :unpad_sz[0]], ori_sz, interpolation=cv2.INTER_LINEAR)>0.5).astype(np.uint8) for mask in masks]
-            masks = np.stack(masks, axis=0)
-
-            # 用bbox裁剪掩码
-            crop_masks = self.mask_process(boxes, masks)
+                # 用bbox裁剪掩码
+                crop_masks = self.mask_process(boxes, masks)
+            else:
+                boxes = []
+                scores = []
+                labels = []
+                crop_masks = []
    
             batchBoxes.append(boxes)
             batchScores.append(scores)
@@ -408,8 +414,10 @@ if __name__ == "__main__":
 
     model = YOLO_Segment()
     batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
+    if len(batchBoxes[0]) == 0:
+        print("No object were detected!")
     model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
 
     # 清理trt缓存, 否则程序退出会报错
-    if model.trt_engine:
+    if hasattr(model, 'trt_engine'):
         del model.trt_engine

@@ -42,9 +42,23 @@ class HawkDepth(object):
         return self.img_width, self.img_height
 
     def get_intrinsic(self):
+        intrinsicParams = BerxelHawkDeviceIntrinsicParams()
+        intrinsicParams = self.__device.getDeviceIntriscParams()
+
+        self.fx = intrinsicParams.colorIntrinsicParams.fx / 2
+        self.fy = intrinsicParams.colorIntrinsicParams.fy / 2
+        self.cx = intrinsicParams.colorIntrinsicParams.cx / 2
+        self.cy = intrinsicParams.colorIntrinsicParams.cy / 2
+
+        self.fx_depth = intrinsicParams.liteIrIntrinsicParams.fx / 2
+        self.fy_depth = intrinsicParams.liteIrIntrinsicParams.fy / 2
+        self.cx_depth = intrinsicParams.liteIrIntrinsicParams.cx / 2
+        self.cy_depth = intrinsicParams.liteIrIntrinsicParams.cy / 2
         print(f"fx: {self.fx}, fy: {self.fy}, cx: {self.cx}, cy: {self.cy}\n"
               f"fx_depth: {self.fx_depth}, fy_depth: {self.fy_depth}, cx_depth: {self.cx_depth}, cy_depth: {self.cy_depth}")
-        return self.fx, self.fy, self.cx, self.cy, self.fx_depth, self.fy_depth, self.cx_depth, self.cy_depth
+        
+        return {'fx': self.fx, 'fy': self.fy, 'cx': self.cx, 'cy': self.cy, 
+                'fx_depth': self.fx_depth, 'fy_depth': self.fy_depth, 'cx_depth': self.cx_depth, 'cy_depth': self.cy_depth}
 
     # Step 1 open device
 
@@ -102,18 +116,19 @@ class HawkDepth(object):
 
         #获取的是1280 * 800的相机内参，若是需要640的，可以除以2.
         #下列代码获取的是未配准的深度相机的内参，若深度图配准后，相机内参应该使用彩色相机内参 intrinsicParams.colorIntrinsicParams
-        intrinsicParams = BerxelHawkDeviceIntrinsicParams()
-        intrinsicParams = self.__device.getDeviceIntriscParams()
+        if self.cx == 0:
+            intrinsicParams = BerxelHawkDeviceIntrinsicParams()
+            intrinsicParams = self.__device.getDeviceIntriscParams()
 
-        self.fx = intrinsicParams.colorIntrinsicParams.fx / 2
-        self.fy = intrinsicParams.colorIntrinsicParams.fy / 2
-        self.cx = intrinsicParams.colorIntrinsicParams.cx / 2
-        self.cy = intrinsicParams.colorIntrinsicParams.cy / 2
+            self.fx = intrinsicParams.colorIntrinsicParams.fx / 2
+            self.fy = intrinsicParams.colorIntrinsicParams.fy / 2
+            self.cx = intrinsicParams.colorIntrinsicParams.cx / 2
+            self.cy = intrinsicParams.colorIntrinsicParams.cy / 2
 
-        self.fx_depth = intrinsicParams.liteIrIntrinsicParams.fx / 2
-        self.fy_depth = intrinsicParams.liteIrIntrinsicParams.fy / 2
-        self.cx_depth = intrinsicParams.liteIrIntrinsicParams.cx / 2
-        self.cy_depth = intrinsicParams.liteIrIntrinsicParams.cy / 2
+            self.fx_depth = intrinsicParams.liteIrIntrinsicParams.fx / 2
+            self.fy_depth = intrinsicParams.liteIrIntrinsicParams.fy / 2
+            self.cx_depth = intrinsicParams.liteIrIntrinsicParams.cx / 2
+            self.cy_depth = intrinsicParams.liteIrIntrinsicParams.cy / 2
 
         # print(intrinsicParams.rotateIntrinsicParams)
         # print(intrinsicParams.translationIntrinsicParams)
@@ -181,9 +196,8 @@ class HawkDepth(object):
     # 主动获取一帧
     def get_ready_frame(self):
 
-        print ("try to get one Frame...")
-
-        time.sleep(1)
+        # print ("try to get one Frame...")
+        # time.sleep(1)
         while 1:
             hawkDepthFrame = self.__device.readDepthFrame(30)
             if hawkDepthFrame is None:
@@ -194,7 +208,7 @@ class HawkDepth(object):
                 continue
             break
         
-        print ("get one Frame succeed")
+        # print ("get one Frame succeed")
 
         img, depth = self.get_frame_data(hawkDepthFrame, hawkColorFrame)
 

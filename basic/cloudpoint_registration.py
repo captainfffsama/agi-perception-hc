@@ -12,44 +12,46 @@ class CloudpointRegistration:
         pcd.transform(RT)
         # 点云是浅拷贝, 所以source_pcd不需要被return
         
-    def registration(self, source_pcd_path, target_pcd_path):
+    def registration(self, source_pcd, target_pcd):
         # 两个点云最好经过降采样预处理
-        source_pcd_path = self.preprocess(source_pcd_path)
-        target_pcd_path = self.preprocess(target_pcd_path)
+        source_pcd = self.preprocess(source_pcd)
+        target_pcd = self.preprocess(target_pcd)
 
         # 确保两个点云都有法向量
-        if not source_pcd_path.has_normals():
-            source_pcd_path.estimate_normals(
+        if not source_pcd.has_normals():
+            source_pcd.estimate_normals(
                 o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
-        if not target_pcd_path.has_normals():
-            target_pcd_path.estimate_normals(
+        if not target_pcd.has_normals():
+            target_pcd.estimate_normals(
                 o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
         
         # 计算基于PCA的初始对齐
-        init_transform = self.compute_initial_alignment(source_pcd_path, target_pcd_path)
+        init_transform = self.compute_initial_alignment(source_pcd, target_pcd)
 
         # 多阶段ICP配准
         # 1. 点到点ICP（粗略配准）
         reg_p2p = o3d.pipelines.registration.registration_icp(
-            source_pcd_path, target_pcd_path, max_correspondence_distance=0.1,
+            source_pcd, target_pcd, max_correspondence_distance=0.02,
             init=init_transform, 
             estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(),
-            criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=50, relative_fitness=1e-6, relative_rmse=1e-6)
+            criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=100, relative_fitness=1e-6, relative_rmse=1e-6)
         )
 
         # 2. 点到面ICP（精细配准）
         reg_p2l = o3d.pipelines.registration.registration_icp(
-            source_pcd_path, target_pcd_path, max_correspondence_distance=0.002,
+            source_pcd, target_pcd, max_correspondence_distance=0.02,
             init=reg_p2p.transformation, 
             estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPlane(),
-            criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=50, relative_fitness=1e-6, relative_rmse=1e-6)
+            criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=100, relative_fitness=1e-6, relative_rmse=1e-6)
         )
 
         T = reg_p2l.transformation
-        print("Final transformation:\n", T)
-        print(f"Fitness: {reg_p2p.fitness}, Inlier RMSE: {reg_p2p.inlier_rmse}")
+        Fitness = reg_p2l.fitness
+        RMSE = reg_p2l.inlier_rmse
+        # print("Final transformation:\n", T)
+        # print(f"Fitness: {reg_p2p.fitness}, Inlier RMSE: {reg_p2p.inlier_rmse}")
 
-        return T
+        return T, Fitness, RMSE
     
     def preprocess(self, pcd, voxel_size=0.01):
         # 预处理（可选但推荐）
@@ -159,16 +161,76 @@ class CloudpointRegistration:
 
         return coordinate_frame
 
-    def depth_to_pointcloud(self, depth_img, mask=None):
+    def set_coordinate_depth(self, origin, intrinsic, T_inv):
+        # 特殊点 - 抓取点
+        origin = np.array(origin)
+        special_points = []
+        # point = np.array([-0.25, 0.085, 0])
+        # special_points.append(point)
+        # point = np.array([0.25, 0.085, 0])
+        # special_points.append(point)
+        # point = np.array([-0.25, -0.085, 0])
+        # special_points.append(point)
+        point = origin
+        special_points.append(point)
+        point = origin + np.array([0.2, 0, 0]) # x轴
+        special_points.append(point)
+        point = origin + np.array([0, -0.2, 0]) # y轴
+        special_points.append(point)
+        point = origin + np.array([0, 0, 0.2]) # z轴
+        special_points.append(point)
+
+        # 创建Open3D抓取点点云
+        pcd_special_points = o3d.geometry.PointCloud()
+        pcd_special_points.points = o3d.utility.Vector3dVector(special_points)
+        pcd_special_points.transform(T_inv)
+        pcd_special_points_depths = self.pointcloud_to_depth(pcd_special_points, intrinsic)
+        origin = pcd_special_points_depths[0][1:].astype(np.int32)
+        axis = pcd_special_points_depths[1:, 1:].astype(np.int32)
+        
+        return origin, axis
+
+    def depth_to_pointcloud(self, depth_img, intrinsic, mask=None):
         # 把深度图转换为点云
         h, w = depth_img.shape
         u, v = np.meshgrid(np.arange(w), np.arange(h))
         z = depth_img
-        x = (u - self.cx) * z / self.fx
-        y = (v - self.cy) * z / self.fy
+        x = (u - intrinsic['cx']) * z / intrinsic['fx']
+        y = (v - intrinsic['cy']) * z / intrinsic['fy']
         valid = (z > 0) if mask is None else (z > 0) & (mask > 0)
         points = np.stack((x[valid], y[valid], z[valid]), axis=-1)
-        return points
+        pcd_o3d = o3d.geometry.PointCloud()
+        pcd_o3d.points = o3d.utility.Vector3dVector(points)
+        source_pcd = pcd_o3d
+        return source_pcd
+
+    def pointcloud_to_depth(self, points, intrinsic):
+        """
+        将点云坐标转换为深度图坐标
+        
+        参数:
+            points: 点云坐标，可以是numpy数组或Open3D的PointCloud对象
+            fx, fy: 相机焦距
+            cx, cy: 相机主点坐标
+        
+        返回:
+            numpy.ndarray: 深度图坐标，形状为(N, 3)，每行为(depth, u, v)
+        """
+        # 如果输入是Open3D的PointCloud对象，转换为numpy数组
+        if isinstance(points, o3d.geometry.PointCloud):
+            points = np.asarray(points.points)
+        
+        # 获取点云坐标
+        x, y, z = points[:, 0], points[:, 1], points[:, 2]
+        
+        # 计算深度图坐标
+        u = (x * intrinsic['fx'] / z) + intrinsic['cx']
+        v = (y * intrinsic['fy'] / z) + intrinsic['cy']
+        
+        # 组合深度和像素坐标
+        depth_coords = np.column_stack((z, u, v))
+        
+        return depth_coords
 
 if __name__ == "__main__":
     # 初始化
@@ -190,7 +252,7 @@ if __name__ == "__main__":
     # cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
 
     # 进行配准, 这里会打印出配准结果RT, 和上面的RT对比一下就行
-    RT = cloudpoint_registration.registration(source_pcd, target_pcd)
+    RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd)
 
     # 应用配准结果
     cloudpoint_registration.apply_RT(source_pcd, RT)

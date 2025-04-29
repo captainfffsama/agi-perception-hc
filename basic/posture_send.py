@@ -3,6 +3,7 @@ import redis
 import threading
 import time
 import random
+import pickle
 
 class PostureSend:
     def __init__(self, max_size=1):
@@ -14,7 +15,11 @@ class PostureSend:
         try:
             # 使用事务确保原子性
             pipe = self.r.pipeline()
-            pipe.lpush(self.queue_key, data)
+            # 发送
+            arr_pickle = pickle.dumps(data)
+            # # 接收
+            # arr_recv = pickle.loads(r.get('my_array'))
+            pipe.lpush(self.queue_key, arr_pickle)
             pipe.llen(self.queue_key)
             _, queue_length = pipe.execute()
             
@@ -22,7 +27,7 @@ class PostureSend:
                 # 如果超过最大长度，删除最旧的数据
                 self.r.rpop(self.queue_key)
                 
-            print(f"生产者: 写入数据，当前长度: {queue_length}, 数据: {data}")   
+            # print(f"生产者: 写入数据，当前长度: {queue_length}, 数据: {data}")
             time.sleep(0.005)         
         except Exception as e:
             print(f"生产者错误: {e}")

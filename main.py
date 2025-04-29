@@ -76,7 +76,8 @@ if __name__ == '__main__':
             batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
             print(f"推理时间: {time.time() - t}")
 
-            if len(batchMasks) == 0 or batchMasks[0][0].sum() < 1000 is None:
+            if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000 is None:
+                print("没有检测到目标")
                 continue
 
             t = time.time()

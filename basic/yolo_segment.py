@@ -9,7 +9,7 @@ from collections import namedtuple, OrderedDict
 import torch
 import torchvision.ops.boxes as box_ops
 
-from .control_word import ControlWord
+# from .control_word import ControlWord
 
 try:
     from utils.trt_utils import TRTEngine
@@ -43,7 +43,8 @@ class YOLO_Segment:
             session_options.graph_optimization_level = onnxruntime.GraphOptimizationLevel.ORT_ENABLE_EXTENDED
             self.ort_session = onnxruntime.InferenceSession(onnx_path,
                                                             session_options=session_options,
-                                                            providers=[("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT"}),])
+                                                            # providers=[("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT"}),])
+                                                            providers=providers)
             
         else:
             engine_path = onnx_path.replace(".onnx", ".engine")

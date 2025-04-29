@@ -10,3 +10,5 @@ opencv-python
 numpy<2
 open3d
 redis
+torch
+torchvision

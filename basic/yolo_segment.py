@@ -45,25 +45,24 @@ class YOLO_Segment:
                                                             session_options=session_options,
                                                             # providers=[("CUDAExecutionProvider", {"cudnn_conv_algo_search": "DEFAULT"}),])
                                                             providers=providers)
-            
         else:
             engine_path = onnx_path.replace(".onnx", ".engine")
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
-            input_shape = (5, 3) + YoloArgs.input_shape
+            input_shape = (1, 3) + YoloArgs.input_shape
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         False, True,        # 关闭fp16, 开启int8
                                         image_dir,          # 量化校准的数据集路径
                                         cache_file,         # 量化缓存路径
                                         input_shape,        # 图像尺寸
-                                        True,               # 动态batch
+                                        False,              # 动态batch
                                         self.preprocess)    # 量化时处理数据的预处理函数
     
     def preprocess(self, 
                    img: np.ndarray, 
                    new_shape: Tuple[int, int]
-                   ) -> Tuple[np.ndarray, Tuple[int, int]]:
+                   ) -> Tuple[np.ndarray, float]:
         """
         对输入图像进行预处理.
 
@@ -72,15 +71,15 @@ class YOLO_Segment:
             input_shape (Tuple[int, int]): 格式为(height, width)的预处理目标尺寸.
         Returns:
             img (np.ndarray): 形状为(height, width, C)的缩放填充后的预处理图像.
-            new_unpad (Tuple[int, int]): 缩放后填充前的图像尺寸.
+            ratio (float): 缩放尺寸.
         """
         shape = img.shape[:2]  # Current shape [height, width]
 
         # Scale ratio (new / old)
-        r = min(new_shape[0] / shape[0], new_shape[1] / shape[1])
+        ratio = min(new_shape[0] / shape[0], new_shape[1] / shape[1])
 
         # Compute padding
-        new_unpad = int(round(shape[1] * r)), int(round(shape[0] * r))
+        new_unpad = int(round(shape[1] * ratio)), int(round(shape[0] * ratio))
         dw, dh = (new_shape[1] - new_unpad[0]), (new_shape[0] - new_unpad[1])  # wh padding
 
         if shape[::-1] != new_unpad:  # Resize if needed
@@ -93,7 +92,7 @@ class YOLO_Segment:
         img = np.ascontiguousarray(np.transpose(img, (0, 3, 1, 2)))
         img = img.astype(np.float32)
         img = img / 255 # Normalize to [0, 1]
-        return img, new_unpad 
+        return img, ratio 
 
     def predict(self, 
                 image: Union[np.ndarray, List[np.ndarray]]
@@ -109,20 +108,20 @@ class YOLO_Segment:
             List[np.ndarray], List[np.ndarray]]): 返回预测的boxes, scores, masks, labels
         """
         # 预处理
-        input_data, ori_size, unpad_size = [], [], []
+        input_data, ori_size, ratios = [], [], []
         if isinstance(image, list):
             for im in image:
                 ori_h, ori_w = im.shape[:2]
-                input_im, unpad_sz = self.preprocess(im, YoloArgs.input_shape)
+                input_im, ratio = self.preprocess(im, YoloArgs.input_shape)
                 input_data.append(input_im)
                 ori_size.append((ori_w, ori_h))
-                unpad_size.append(unpad_sz)
+                ratios.append(ratio)
         else:
             ori_h, ori_w = image.shape[:2]
-            input_im, unpad_sz = self.preprocess(image, YoloArgs.input_shape)
+            input_im, ratio = self.preprocess(image, YoloArgs.input_shape)
             input_data.append(input_im)
             ori_size.append((ori_w, ori_h))
-            unpad_size.append(unpad_sz)
+            ratios.append(ratio)
 
         # 推理
         if self.win_platform:
@@ -133,7 +132,7 @@ class YOLO_Segment:
             outputs = self.trt_engine.infer(input_data)
         
         # 后处理
-        batchBoxes, batchScores, batchMasks, batchLabels = self.post_process(outputs, ori_size, unpad_size)
+        batchBoxes, batchScores, batchMasks, batchLabels = self.post_process(outputs, ori_size, ratios)
         return batchBoxes, batchScores, batchMasks, batchLabels
 
     def numpy_nms(self, 
@@ -262,24 +261,11 @@ class YOLO_Segment:
         
         # 2. 按分数降序排序, 因为导出时使用topk已经完成排序，所以这里可以直接省略
         
-        # 3. 执行NMS
-        # 按类别分组NMS
-        unique_labels = labels.unique()
-        keep = torch.zeros((scores.shape[0]), dtype=torch.bool)
-        
-        for label in unique_labels:
-            curr_mask = (labels == label)
-            curr_boxes = boxes[curr_mask]
-            curr_scores = scores[curr_mask]
-
-            curr_keep = box_ops.nms(curr_boxes, curr_scores, iou_threshold)
-            keep[curr_mask.nonzero()[curr_keep]] = True
+        # 3. 执行类别无关NMS
+        keep = box_ops.nms(boxes, scores, iou_threshold)
         
         # 4. 限制最大检测数量
-        if max_keep > 0 and keep.sum() > max_keep:
-            keep = keep.nonzero()[:max_keep].squeeze(1)
-        else:
-            keep = keep.nonzero().squeeze(1)
+        keep = keep[:max_keep]
         return boxes[keep], scores[keep], masks[keep], labels[keep]
 
     def mask_process(self, 
@@ -293,26 +279,26 @@ class YOLO_Segment:
             masks (np.ndarray): 掩码头预测掩码
 
         Returns:
-            crop_masks (np.ndarray): 裁剪处理后的掩码
+            masks (np.ndarray): 裁剪处理后的掩码
         """
-
-        crop_masks = np.zeros_like(masks)
-        for i, (box, mask) in enumerate(zip(boxes, masks)):
-            x1,y1,x2,y2 = box
-            crop_masks[i,y1:y2,x1:x2] = mask[y1:y2,x1:x2]
-        return crop_masks
+        _, h, w = masks.shape
+        x1, y1, x2, y2 = np.split(boxes[:, :, None], 4, 1)
+        r = np.arange(w, dtype=x1.dtype)[None, None, :]
+        c = np.arange(h, dtype=x1.dtype)[None, :, None]
+        masks = masks * ((r >= x1) * (r < x2) * (c >= y1) * (c < y2))
+        return masks
 
     def post_process(self, 
                      outputs: Union[List[np.ndarray], List[torch.Tensor]], 
                      ori_size: List[Tuple[int]], 
-                     unpad_size: List[Tuple[int]]):
+                     ratios: List[float]):
         """
         包含了坐标映射, NMS等过程的后处理
 
         Args:
             outputs (Union[List[np.ndarray], List[torch.Tensor]]): onnxruntime或tensorRT的结果
             ori_size (List[Tuple[int]]): 图像的原始尺寸,顺序为(w,h)
-            unpad_size (List[Tuple[int]]): 图像缩放后pad前的尺寸,顺序为(w,h)
+            ratios (List[float]): 图像缩放倍率
 
         Returns:
             (Union[List[np.ndarray], List[np.ndarray], 
@@ -324,31 +310,31 @@ class YOLO_Segment:
             allBoxes = np.transpose(outputs[0], (0, 2, 1))
             allScores = np.max(outputs[1], axis=1)
             allLabels = np.argmax(outputs[1], axis=1)
-            allMasks = outputs[2]
+            allMcs = np.transpose(outputs[2], (0, 2, 1))
+            allProtos = outputs[3]
 
-            ori_size_ = np.array(ori_size)  # (b, 2)
-            unpad_size_ = np.array(unpad_size) # (b, 2)
+            ratios_ = np.array(ratios) # (b, 2)
         else:
             allBoxes = outputs[0].permute(0, 2, 1)
             allScores, allLabels = torch.max(outputs[1].permute(0, 2, 1), dim=-1)
-            allMasks =  outputs[2]
+            allMcs =  outputs[2].permute(0, 2, 1)
+            allProtos = outputs[3]
 
-            ori_size_ = torch.Tensor(ori_size).to(allBoxes)
-            unpad_size_ = torch.Tensor(unpad_size).to(allBoxes)
-
-        # 预计算缩放因子
-        scale_factors_w = (ori_size_[:, 0] / unpad_size_[:, 0]).reshape(-1, 1, 1)  # [batch, 1]
-        scale_factors_h = (ori_size_[:, 1] / unpad_size_[:, 1]).reshape(-1, 1, 1)  # [batch, 1]
+            ratios_ = torch.Tensor(ratios).to(allBoxes)
 
         # 缩放bboxes
-        allBoxes[:, :, [0, 2]] *= scale_factors_w
-        allBoxes[:, :, [1, 3]] *= scale_factors_h
+        allBoxes[:, :, [0, 2]] /= ratios_
+        allBoxes[:, :, [1, 3]] /= ratios_
 
-        for boxes, scores, labels, masks, ori_sz, unpad_sz in zip(allBoxes, allScores, allLabels, allMasks, ori_size, unpad_size):
+        for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
-                boxes, scores, masks, labels = self.numpy_nms(boxes, scores, masks, labels)
+                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels)
+                masks = np.einsum("ec, chw-> ehw", mcs, proto)
+                masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
-                boxes, scores, masks, labels = self.torch_nms(boxes, scores, masks, labels)
+                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels)
+                masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
+
                 # GPU to CPU
                 boxes = boxes.cpu().numpy()
                 scores = scores.cpu().numpy()
@@ -357,8 +343,12 @@ class YOLO_Segment:
             
             if len(boxes) > 0:
                 boxes = boxes.astype(np.int64)
-                masks = [cv2.resize(mask, (YoloArgs.input_shape[1], YoloArgs.input_shape[0]), interpolation=cv2.INTER_LINEAR) for mask in masks]
-                masks = [(cv2.resize(mask[:unpad_sz[1], :unpad_sz[0]], ori_sz, interpolation=cv2.INTER_LINEAR)>0.5).astype(np.uint8) for mask in masks]
+                masks = [(cv2.resize(mask, 
+                                     (0, 0), 
+                                     fx=4/ratio, 
+                                     fy=4/ratio, 
+                                     interpolation=cv2.INTER_LINEAR)[:ori_sz[1], :ori_sz[0]]>0.5).astype(np.uint8) 
+                        for mask in masks]
                 masks = np.stack(masks, axis=0)
 
                 # 用bbox裁剪掩码

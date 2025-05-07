@@ -31,7 +31,7 @@ class CloudpointRegistration:
         # 多阶段ICP配准
         # 1. 点到点ICP（粗略配准）
         reg_p2p = o3d.pipelines.registration.registration_icp(
-            source_pcd, target_pcd, max_correspondence_distance=0.02,
+            source_pcd, target_pcd, max_correspondence_distance=0.01,
             init=init_transform, 
             estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(),
             criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=100, relative_fitness=1e-6, relative_rmse=1e-6)

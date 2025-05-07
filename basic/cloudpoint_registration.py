@@ -89,6 +89,40 @@ class CloudpointRegistration:
         
         return vis3
     
+    import numpy as np
+
+    def align_pca_axes(self, eigvecs):
+        global_axes = np.eye(3)  # X, Y, Z
+        similarity = np.abs(global_axes @ eigvecs)  # 3x3
+
+        # 为每个 global axis 找最接近的 eigvecs 列索引（确保不重复）
+        axis_map = [-1, -1, -1]
+        used = set()
+        for i in range(3):
+            best = np.argmax(similarity[i])
+            while best in used:
+                similarity[i, best] = -1  # 避免冲突，贪心法
+                best = np.argmax(similarity[i])
+            axis_map[i] = best
+            used.add(best)
+
+        # 重新排列 eigvecs 的列顺序
+        aligned = eigvecs[:, axis_map]
+
+        # 确保方向一致：朝向正 X/Y/Z
+        for i in range(3):
+            if np.dot(aligned[:, i], global_axes[i]) < 0:
+                aligned[:, i] = -aligned[:, i]
+
+        # 强制保证右手系：z = x × y，并与当前 z 一致
+        x, y, z = aligned[:, 0], aligned[:, 1], aligned[:, 2]
+        z_new = np.cross(x, y)
+        if np.dot(z_new, z) < 0:
+            z_new = -z_new
+        aligned[:, 2] = z_new
+
+        return aligned
+
     # 计算基于PCA的初始对齐
     def compute_initial_alignment(self, source, target):
         # 计算重心
@@ -112,21 +146,33 @@ class CloudpointRegistration:
         target_eigvals, target_eigvecs = np.linalg.eigh(target_cov)
 
         # 排序特征向量（按特征值降序）
-        source_idx = source_eigvals.argsort()[::-1]
-        target_idx = target_eigvals.argsort()[::-1]
-        source_eigvecs = source_eigvecs[:, source_idx]
-        target_eigvecs = target_eigvecs[:, target_idx]
+        # source_idx = source_eigvals.argsort()[::-1]
+        # target_idx = target_eigvals.argsort()[::-1]
+        # source_eigvecs = source_eigvecs[:, source_idx]
+        # target_eigvecs = target_eigvecs[:, target_idx]
+
+        # source_eigvecs_aligned = self.align_pca_axes(source_eigvecs)
+        # coordinate_frame_source = self.set_coordinate(source_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_source.rotate(source_eigvecs_aligned, center=source_center)
+
+        # target_eigvecs_aligned = self.align_pca_axes(target_eigvecs)
+        # coordinate_frame_target = self.set_coordinate(target_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_target.rotate(target_eigvecs_aligned, center=target_center)
+
+        # self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
+
+
 
         # 这里可视化PCA主轴分析
         # print(source_eigvecs)
         # print(target_eigvecs)
 
-        coordinate_frame_source = self.set_coordinate(source_center) # 获得一个坐标轴, 原点是 [0,0,0]
-        coordinate_frame_source.rotate(source_eigvecs, center=source_center)
+        # coordinate_frame_source = self.set_coordinate(source_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_source.rotate(source_eigvecs, center=source_center)
 
-        coordinate_frame_target = self.set_coordinate(target_center) # 获得一个坐标轴, 原点是 [0,0,0]
-        coordinate_frame_target.rotate(target_eigvecs, center=target_center)
-        self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
+        # coordinate_frame_target = self.set_coordinate(target_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_target.rotate(target_eigvecs, center=target_center)
+        # self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
 
         # x_axis = source_eigvecs[:, 0]
         # y_axis = source_eigvecs[:, 1]

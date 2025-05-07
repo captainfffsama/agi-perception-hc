@@ -143,14 +143,31 @@ if __name__ == '__main__':
                     depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
                 elif i == 1:
                     depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-
+                else:
+                    depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+            
             cv2.imshow("depth", depth_img_show)
             # cv2.imshow("color", img)
             ch = cv2.waitKey(100) & 0xFF
             if ch == 27 or ch == 81 or ch == 113:
                 break
 
-            posture_send.send_posture(RT)
+            R = RT[:3, :3]
+            T = RT[:3, 3:].reshape(3,)
+
+            point1 = np.array([0.25, -0.085, 0]).reshape(3,)
+            point1 = R @ point1 + T
+            point2 = np.array([-0.25, -0.085, 0]).reshape(3,)
+            point2 = R @ point2 + T
+
+
+            R = np.reshape(R, (-1))
+            T = np.reshape(T, (-1))
+            message = np.append(R, [T, point1, point2])
+            message = message.tolist()
+            # RTs = np.array2string(RT)
+
+            posture_send.send_posture(message)
                 
     except Exception as e:
         print(f"icp error: {e}")

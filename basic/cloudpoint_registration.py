@@ -31,7 +31,7 @@ class CloudpointRegistration:
         # 多阶段ICP配准
         # 1. 点到点ICP（粗略配准）
         reg_p2p = o3d.pipelines.registration.registration_icp(
-            source_pcd, target_pcd, max_correspondence_distance=0.02,
+            source_pcd, target_pcd, max_correspondence_distance=0.01,
             init=init_transform, 
             estimation_method=o3d.pipelines.registration.TransformationEstimationPointToPoint(),
             criteria=o3d.pipelines.registration.ICPConvergenceCriteria(max_iteration=100, relative_fitness=1e-6, relative_rmse=1e-6)
@@ -104,19 +104,57 @@ class CloudpointRegistration:
         target_centered = target_points - target_center
         
         # 计算协方差矩阵
-        source_cov = np.dot(source_centered.T, source_centered)
-        target_cov = np.dot(target_centered.T, target_centered)
+        source_cov = np.dot(source_centered.T, source_centered)# / (source_points.shape[0] - 1)
+        target_cov = np.dot(target_centered.T, target_centered)# / (target_centered.shape[0] - 1)
         
         # 计算特征值和特征向量
         source_eigvals, source_eigvecs = np.linalg.eigh(source_cov)
         target_eigvals, target_eigvecs = np.linalg.eigh(target_cov)
-        
+
         # 排序特征向量（按特征值降序）
         source_idx = source_eigvals.argsort()[::-1]
         target_idx = target_eigvals.argsort()[::-1]
         source_eigvecs = source_eigvecs[:, source_idx]
         target_eigvecs = target_eigvecs[:, target_idx]
+
+        # 这里可视化PCA主轴分析
+        # print(source_eigvecs)
+        # print(target_eigvecs)
+
+        coordinate_frame_source = self.set_coordinate(source_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        coordinate_frame_source.rotate(source_eigvecs, center=source_center)
+
+        coordinate_frame_target = self.set_coordinate(target_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        coordinate_frame_target.rotate(target_eigvecs, center=target_center)
+        self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
+
+        # x_axis = source_eigvecs[:, 0]
+        # y_axis = source_eigvecs[:, 1]
+        # z_axis = np.cross(x_axis, y_axis)
+        # # 重新正交化并组装右手系旋转矩阵
+        # source_eigvecs = np.stack([x_axis, y_axis, z_axis], axis=1)
+        # # 如果不是右手系（行列式为负），翻转 z 轴
+        # if np.linalg.det(source_eigvecs) < 0:
+        #     z_axis = -z_axis
+        #     source_eigvecs = np.stack([x_axis, y_axis, z_axis], axis=1)
         
+        # x_axis = target_eigvecs[:, 0]
+        # y_axis = target_eigvecs[:, 1]
+        # z_axis = np.cross(x_axis, y_axis)
+        # # 重新正交化并组装右手系旋转矩阵
+        # target_eigvecs = np.stack([x_axis, y_axis, z_axis], axis=1)
+        # # 如果不是右手系（行列式为负），翻转 z 轴
+        # if np.linalg.det(target_eigvecs) < 0:
+        #     z_axis = -z_axis
+        #     target_eigvecs = np.stack([x_axis, y_axis, z_axis], axis=1)
+
+        # coordinate_frame_source = self.set_coordinate(source_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_source.rotate(source_eigvecs, center=source_center)
+
+        # coordinate_frame_target = self.set_coordinate(target_center) # 获得一个坐标轴, 原点是 [0,0,0]
+        # coordinate_frame_target.rotate(target_eigvecs, center=target_center)
+        # self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
+
         # 计算旋转矩阵
         R = np.dot(target_eigvecs, source_eigvecs.T)
         
@@ -233,23 +271,37 @@ class CloudpointRegistration:
         return depth_coords
 
 if __name__ == "__main__":
+
+    import cv2
+
+    intrinsic = {
+        "fx": 390.5946044921875, "fy": 390.5946044921875, "cx": 318.7165222167969, "cy": 201.91709899902344,
+        "fx_depth": 417.17425537109375, "fy_depth": 417.17425537109375, "cx_depth": 317.2719421386719, "cy_depth": 200.32754516601562
+        }
     # 初始化
     cloudpoint_registration = CloudpointRegistration()
 
     # 读取点云, 也可以从numpy数组生成
-    source_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
+    # source_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
     target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
 
-    # 随机化一个旋转矩阵
-    RT = np.array([[ 0.50775107,  0.50914097, -0.69495634,  0.8018824 ],
-                   [-0.09485969,  0.83481438,  0.54229751, -0.70351088],
-                   [-0.85626543,  0.2094288,  -0.47217485,  0.59934669],
-                   [ 0.        ,  0.        ,  0.        ,  1.        ]])
-    # 把目标移动一下
-    target_pcd.transform(RT)
+    # # 随机化一个旋转矩阵
+    # RT = np.array([[ 0.50775107,  0.50914097, -0.69495634,  0.8018824 ],
+    #                [-0.09485969,  0.83481438,  0.54229751, -0.70351088],
+    #                [-0.85626543,  0.2094288,  -0.47217485,  0.59934669],
+    #                [ 0.        ,  0.        ,  0.        ,  1.        ]])
+    # # 把目标移动一下
+    # target_pcd.transform(RT)
 
     # 可视化点云, 会阻塞
     # cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
+
+    depth_img = cv2.imread("resources/picture2/depth_img.png", cv2.IMREAD_UNCHANGED) / 8000.0
+    mask = cv2.imread("resources/picture2/mask.png", cv2.IMREAD_UNCHANGED)
+
+    source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask)
+
+    cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
 
     # 进行配准, 这里会打印出配准结果RT, 和上面的RT对比一下就行
     RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd)

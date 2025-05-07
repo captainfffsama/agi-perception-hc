@@ -76,47 +76,54 @@ if __name__ == '__main__':
             batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
             print(f"推理时间: {time.time() - t}")
 
-            if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000 is None:
+            if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000:
                 print("没有检测到目标")
                 continue
 
+            # seg_session.visualize(img, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
+
             t = time.time()
-            source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask=batchMasks[0][0]) #  目前只有一类目标
+            kernel = np.ones((3, 3), np.uint8)
+            mask = batchMasks[0][0].astype(np.uint8)
+            mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
+            # mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=5)
+            source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask=mask) #  目前只有一类目标
             print(f"点云转换时间: {time.time() - t}")
             # cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
+            # cloudpoint_registration.show_pcd([source_pcd]).run()
             
             t = time.time()
             RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点
             print(f"配准时间: {time.time() - t}")
             print(f"Fitness: {Fitness}, RMSE: {RMSE}")
-            while Fitness < 0.95 and attempts < max_attempts:
-                attempts += 1
-                print("配准失败, 可能是底面有问题, 尝试y轴翻转再配准")
-                # cloudpoint_registration.apply_RT(source_pcd, RT)
-                # 尝试y轴翻转再配准
-                trans_y_RT = np.array([ 
-                    [1, 0, 0, 0],
-                    [0, -1, 0, 0],
-                    [0, 0, 1, 0],
-                    [0, 0, 0, 1]
-                    ])
+            # while Fitness < 0.95 and attempts < max_attempts:
+            #     attempts += 1
+            #     print("配准失败, 可能是底面有问题, 尝试y轴翻转再配准")
+            #     # cloudpoint_registration.apply_RT(source_pcd, RT)
+            #     # 尝试y轴翻转再配准
+            #     trans_y_RT = np.array([ 
+            #         [1, 0, 0, 0],
+            #         [0, -1, 0, 0],
+            #         [0, 0, 1, 0],
+            #         [0, 0, 0, 1]
+            #         ])
                 
-                RT_total = RT @ trans_y_RT @ RT_total # 把翻转累计到 RT_total
+            #     RT_total = RT @ trans_y_RT @ RT_total # 把翻转累计到 RT_total
 
-                source_pcd_current = copy.deepcopy(source_pcd) # 深拷贝初始位姿
-                cloudpoint_registration.apply_RT(source_pcd_current, RT_total) # 应用累计位姿, 相当于先平移到原点, 再翻转 (右乘)
+            #     source_pcd_current = copy.deepcopy(source_pcd) # 深拷贝初始位姿
+            #     cloudpoint_registration.apply_RT(source_pcd_current, RT_total) # 应用累计位姿, 相当于先平移到原点, 再翻转 (右乘)
 
-                # 再次配准
-                RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd_current, target_pcd)
-                RT = RT @ RT_total # 把尝试后续配准累计到 RT
-                print(f"Fitness: {Fitness}, RMSE: {RMSE}")
+            #     # 再次配准
+            #     RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd_current, target_pcd)
+            #     RT = RT @ RT_total # 把尝试后续配准累计到 RT
+            #     print(f"Fitness: {Fitness}, RMSE: {RMSE}")
 
             # 应用配准结果
             cloudpoint_registration.apply_RT(source_pcd, RT)
             T_inv = np.linalg.inv(RT)
 
             # 可视化配准后的点云
-            # coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
+            coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
             # cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
 
             # 在深度图中可视化位姿, 因为在o3d库中, y轴朝下, 所以抓取点是负的
@@ -139,7 +146,7 @@ if __name__ == '__main__':
 
             cv2.imshow("depth", depth_img_show)
             # cv2.imshow("color", img)
-            ch = cv2.waitKey(10) & 0xFF
+            ch = cv2.waitKey(100) & 0xFF
             if ch == 27 or ch == 81 or ch == 113:
                 break
 

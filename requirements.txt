@@ -12,3 +12,4 @@ open3d
 redis
 torch
 torchvision
+tqdm

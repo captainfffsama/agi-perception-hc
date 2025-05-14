@@ -4,7 +4,7 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
-from collections import namedtuple, OrderedDict
+from collections import namedtuple
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -329,17 +329,19 @@ class YOLO_Segment:
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
                 boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels)
-                masks = np.einsum("ec, chw-> ehw", mcs, proto)
-                masks = 1 / (1 + np.exp(-masks)) # sigmoid()
+                if len(boxes) > 0:
+                    masks = np.einsum("ec, chw-> ehw", mcs, proto)
+                    masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
                 boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels)
-                masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
+                if len(boxes) > 0:
+                    masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 
-                # GPU to CPU
-                boxes = boxes.cpu().numpy()
-                scores = scores.cpu().numpy()
-                masks = masks.cpu().numpy()
-                labels = labels.cpu().numpy()
+                    # GPU to CPU
+                    boxes = boxes.cpu().numpy()
+                    scores = scores.cpu().numpy()
+                    masks = masks.cpu().numpy()
+                    labels = labels.cpu().numpy()
             
             if len(boxes) > 0:
                 boxes = boxes.astype(np.int64)
@@ -397,10 +399,11 @@ class YOLO_Segment:
 
         return input_image_vis
 
-    
+
+# python -m basic.yolo_segment    
 if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-    image_path = os.path.join(resources_dir, "picture/color.png")
+    image_path = os.path.join(resources_dir, "picture/depth.png")
     image = cv2.imread(image_path)
 
     model = YOLO_Segment()

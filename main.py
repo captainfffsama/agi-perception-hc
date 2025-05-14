@@ -8,6 +8,19 @@ import numpy as np
 from basic.cloudpoint_registration import *
 from basic.posture_send import *
 
+save_pictures = False
+visualization = True
+o3d_visualization = False
+
+try:
+    cv2.imshow("test", np.zeros((3, 3)))
+    cv2.destroyAllWindows()
+except:
+    visualization = False
+    o3d_visualization = False
+    save_pictures = True
+
+
 if __name__ == '__main__':
 
     max_attempts = 5
@@ -60,72 +73,69 @@ if __name__ == '__main__':
     special_point = np.array([0, 0, 0])
 
     print(' test icp ')
-    try:
-        while True:
-            RT_total = np.eye(4)
+    while True:
+        RT_total = np.eye(4)
 
-            attempts = 0
+        attempts = 0
 
-            t = time.time()
-            img, depth_img = depthView.get_ready_frame()
-            print(f"获取图像时间: {time.time() - t}")
+        t = time.time()
+        img, depth_img = depthView.get_ready_frame()
+        print(f"获取图像时间: {time.time() - t}")
 
-            depth_img_show = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
-            
-            t = time.time()
-            batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
-            print(f"推理时间: {time.time() - t}")
+        depth_img_show = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+        
+        t = time.time()
+        batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
+        print(f"推理时间: {time.time() - t}")
 
-            if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000:
-                print("没有检测到目标")
-                continue
+        if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000:
+            print("没有检测到目标")
+            continue
+        
+        if visualization:
+            seg_session.visualize(img, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
 
-            # seg_session.visualize(img, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
+        t = time.time()
+        kernel = np.ones((3, 3), np.uint8)
+        mask = batchMasks[0][0].astype(np.uint8)
+        mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
+        # mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=5)
+        source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask=mask) #  目前只有一类目标
+        # print(f"点云转换时间: {time.time() - t}")
+        if o3d_visualization:
+            cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
+        # cloudpoint_registration.show_pcd([source_pcd]).run()
+        
+        t = time.time()
+        RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点
+        # print(f"配准时间: {time.time() - t}")
+        print(f"Fitness: {Fitness}, RMSE: {RMSE}")
 
-            t = time.time()
-            kernel = np.ones((3, 3), np.uint8)
-            mask = batchMasks[0][0].astype(np.uint8)
-            mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
-            # mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=5)
-            source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask=mask) #  目前只有一类目标
-            print(f"点云转换时间: {time.time() - t}")
-            # cloudpoint_registration.show_pcd([source_pcd, target_pcd]).run()
-            # cloudpoint_registration.show_pcd([source_pcd]).run()
-            
-            t = time.time()
-            RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点
-            print(f"配准时间: {time.time() - t}")
-            print(f"Fitness: {Fitness}, RMSE: {RMSE}")
-            # while Fitness < 0.95 and attempts < max_attempts:
-            #     attempts += 1
-            #     print("配准失败, 可能是底面有问题, 尝试y轴翻转再配准")
-            #     # cloudpoint_registration.apply_RT(source_pcd, RT)
-            #     # 尝试y轴翻转再配准
-            #     trans_y_RT = np.array([ 
-            #         [1, 0, 0, 0],
-            #         [0, -1, 0, 0],
-            #         [0, 0, 1, 0],
-            #         [0, 0, 0, 1]
-            #         ])
-                
-            #     RT_total = RT @ trans_y_RT @ RT_total # 把翻转累计到 RT_total
+        # 应用配准结果
+        cloudpoint_registration.apply_RT(source_pcd, RT)
+        T_inv = np.linalg.inv(RT)
+        
+        R = T_inv[:3, :3]
+        T = T_inv[:3, 3:].reshape(3,)
 
-            #     source_pcd_current = copy.deepcopy(source_pcd) # 深拷贝初始位姿
-            #     cloudpoint_registration.apply_RT(source_pcd_current, RT_total) # 应用累计位姿, 相当于先平移到原点, 再翻转 (右乘)
+        point1 = np.array([0.25, -0.085, 0]).reshape(3,)
+        point1 = R @ point1 + T
+        point2 = np.array([-0.25, -0.085, 0]).reshape(3,)
+        point2 = R @ point2 + T
 
-            #     # 再次配准
-            #     RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd_current, target_pcd)
-            #     RT = RT @ RT_total # 把尝试后续配准累计到 RT
-            #     print(f"Fitness: {Fitness}, RMSE: {RMSE}")
+        R = np.reshape(R, (-1))
+        T = np.reshape(T, (-1))
+        message = np.append(R, [T, point1, point2])
+        message = message.tolist()
 
-            # 应用配准结果
-            cloudpoint_registration.apply_RT(source_pcd, RT)
-            T_inv = np.linalg.inv(RT)
+        posture_send.send_posture(message)
 
+        if o3d_visualization:
             # 可视化配准后的点云
             coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
-            # cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
-
+            cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
+            
+        if visualization:
             # 在深度图中可视化位姿, 因为在o3d库中, y轴朝下, 所以抓取点是负的
             catch_point, catch_point_axis = cloudpoint_registration.set_coordinate_depth([0.25, -0.085, 0], intrinsic, T_inv)
             for i in range(catch_point_axis.shape[0]):
@@ -143,24 +153,17 @@ if __name__ == '__main__':
                     depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
                 elif i == 1:
                     depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-
+                else:
+                    depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+            
             cv2.imshow("depth", depth_img_show)
-            # cv2.imshow("color", img)
+            cv2.imshow("color", img)
+            if save_pictures:
+                cv2.imwrite("save_pictures/depth_6D_show.jpg", depth_img_show)
             ch = cv2.waitKey(100) & 0xFF
             if ch == 27 or ch == 81 or ch == 113:
                 break
 
-            posture_send.send_posture(RT)
-                
-    except Exception as e:
-        print(f"icp error: {e}")
-    except KeyboardInterrupt:
-        print("KeyboardInterrupt")
-
-    cv2.destroyAllWindows()
+            cv2.destroyAllWindows()
 
     depthView.shoutdown()
-
-    # 推理时间: 0.11749148368835449
-    # 点云转换时间: 0.005006074905395508
-    # 配准时间: 0.08313488960266113

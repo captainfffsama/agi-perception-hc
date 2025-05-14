@@ -3,7 +3,7 @@ import redis
 import threading
 import time
 import random
-import pickle
+import json
 
 class PostureSend:
     def __init__(self, max_size=1):
@@ -16,7 +16,7 @@ class PostureSend:
             # 使用事务确保原子性
             pipe = self.r.pipeline()
             # 发送
-            arr_pickle = pickle.dumps(data)
+            arr_pickle = json.dumps(data)
             # # 接收
             # arr_recv = pickle.loads(r.get('my_array'))
             pipe.lpush(self.queue_key, arr_pickle)

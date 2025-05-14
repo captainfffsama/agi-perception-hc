@@ -129,22 +129,23 @@ class CloudpointRegistration:
         source_center = source.get_center()
         target_center = target.get_center()
         
-        # 计算协方差矩阵
-        source_points = np.asarray(source.points)
-        target_points = np.asarray(target.points)
+        # # 计算协方差矩阵
+        # source_points = np.asarray(source.points)
+        # target_points = np.asarray(target.points)
         
-        # 中心化点云
-        source_centered = source_points - source_center
-        target_centered = target_points - target_center
+        # # 中心化点云
+        # source_centered = source_points - source_center
+        # target_centered = target_points - target_center
         
-        # 计算协方差矩阵
-        source_cov = np.dot(source_centered.T, source_centered)# / (source_points.shape[0] - 1)
-        target_cov = np.dot(target_centered.T, target_centered)# / (target_centered.shape[0] - 1)
+        # # 计算协方差矩阵
+        # source_cov = np.dot(source_centered.T, source_centered)# / (source_points.shape[0] - 1)
+        # target_cov = np.dot(target_centered.T, target_centered)# / (target_centered.shape[0] - 1)
         
-        # 计算特征值和特征向量
-        source_eigvals, source_eigvecs = np.linalg.eigh(source_cov)
-        target_eigvals, target_eigvecs = np.linalg.eigh(target_cov)
+        # # 计算特征值和特征向量
+        # source_eigvals, source_eigvecs = np.linalg.eigh(source_cov)
+        # target_eigvals, target_eigvecs = np.linalg.eigh(target_cov)
 
+        # ---
         # 排序特征向量（按特征值降序）
         # source_idx = source_eigvals.argsort()[::-1]
         # target_idx = target_eigvals.argsort()[::-1]
@@ -160,8 +161,6 @@ class CloudpointRegistration:
         # coordinate_frame_target.rotate(target_eigvecs_aligned, center=target_center)
 
         # self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
-
-
 
         # 这里可视化PCA主轴分析
         # print(source_eigvecs)
@@ -201,8 +200,33 @@ class CloudpointRegistration:
         # coordinate_frame_target.rotate(target_eigvecs, center=target_center)
         # self.show_pcd([source, target, coordinate_frame_source, coordinate_frame_target]).run()
 
+        # ---
+
         # 计算旋转矩阵
-        R = np.dot(target_eigvecs, source_eigvecs.T)
+        # R = np.dot(target_eigvecs, source_eigvecs.T)
+
+        # 绕x轴旋转Roll
+        # [1, 0, 0]
+        # [0 cos, -sin]
+        # [0 sin, cos]
+
+        # y Pitch
+        # [cos, 0, sin]
+        # [0, 1, 0]
+        # [-sin, 0, cos]
+
+        # z Yaw
+        # [cos, -sin, 0]
+        # [sin, cos, 0]
+        # [0, 0, 1]
+
+
+        # 固定一个大概的旋转角, 斜向下 30 度
+        R = np.array([
+            [1, 0, 0], 
+            [0, 0.5, -0.5], 
+            [0, 0.5, 0.5]
+            ])
         
         # 确保是正交矩阵
         U, S, Vh = np.linalg.svd(R)

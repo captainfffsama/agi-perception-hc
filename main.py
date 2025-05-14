@@ -88,7 +88,7 @@ if __name__ == '__main__':
         batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
         print(f"推理时间: {time.time() - t}")
 
-        if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000:
+        if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 2000:
             print("没有检测到目标")
             continue
         
@@ -157,13 +157,12 @@ if __name__ == '__main__':
                     depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
             
             cv2.imshow("depth", depth_img_show)
-            cv2.imshow("color", img)
             if save_pictures:
                 cv2.imwrite("save_pictures/depth_6D_show.jpg", depth_img_show)
             ch = cv2.waitKey(100) & 0xFF
             if ch == 27 or ch == 81 or ch == 113:
                 break
 
-            cv2.destroyAllWindows()
+    cv2.destroyAllWindows()
 
     depthView.shoutdown()

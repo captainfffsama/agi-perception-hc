@@ -115,7 +115,10 @@ git branch -d <feature-branch>
 ```bash
 git push origin --delete <feature-branch>
 ```
-
+本地对远程分支的“缓存记录”
+```bash
+git fetch -p
+```
 ---
 
 ### 总结一句话：

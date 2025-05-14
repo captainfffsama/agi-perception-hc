@@ -394,8 +394,8 @@ class YOLO_Segment:
          
         if vis:
             cv2.imshow("results",input_image_vis)   
-            cv2.waitKey(0)
-            cv2.destroyAllWindows()
+            cv2.waitKey(1)
+            # cv2.destroyAllWindows()
 
         return input_image_vis
 

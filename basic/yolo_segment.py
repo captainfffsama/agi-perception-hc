@@ -34,7 +34,7 @@ class YOLO_Segment:
         onnx_path = os.path.join(resources_dir, "model/yolo_seg.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
-        self.win_platform = platform.system().lower() != "windows"
+        self.win_platform = platform.system().lower() == "windows"
         if self.win_platform:
             providers = onnxruntime.get_available_providers()
             print(f"可用执行提供程序: {providers}")
@@ -403,7 +403,7 @@ class YOLO_Segment:
 # python -m basic.yolo_segment    
 if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-    image_path = os.path.join(resources_dir, "picture/color1.png")
+    image_path = os.path.join(resources_dir, "picture/color.png")
     image = cv2.imread(image_path)
 
     model = YOLO_Segment()

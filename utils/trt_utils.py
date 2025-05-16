@@ -217,13 +217,13 @@ class TRTEngine:
             
 
     def infer(self, 
-              input_data:List[np.ndarray]
+              input_data:np.ndarray
               ) -> List[torch.Tensor]:
         """
         执行推理
         
         参数:
-            input_data (List[np.ndarray]): 输入图像
+            input_data (np.ndarray): 输入图像, shape为BCHW
             
         返回:
             outputs (List[torch.Tensor]): 输出数据列表

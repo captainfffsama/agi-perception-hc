@@ -114,6 +114,7 @@ if __name__ == '__main__':
         # 应用配准结果
         cloudpoint_registration.apply_RT(source_pcd, RT)
         T_inv = np.linalg.inv(RT)
+        print(f"T_inv: {T_inv}")
         
         R = T_inv[:3, :3]
         T = T_inv[:3, 3:].reshape(3,)
@@ -166,3 +167,4 @@ if __name__ == '__main__':
     cv2.destroyAllWindows()
 
     depthView.shoutdown()
+

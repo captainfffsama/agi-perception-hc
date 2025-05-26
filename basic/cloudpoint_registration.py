@@ -204,11 +204,15 @@ class CloudpointRegistration:
 
         # 计算旋转矩阵
         # R = np.dot(target_eigvecs, source_eigvecs.T)
-
-        # 绕x轴旋转Roll
+        # 绕x轴旋转Roll -22°
         # [1, 0, 0]
         # [0 cos, -sin]
         # [0 sin, cos]
+        R = np.array([
+            [1, 0, 0], 
+            [0, 0.927, 0.3746], 
+            [0, -0.3746, 0.927]
+            ])
 
         # y Pitch
         # [cos, 0, sin]
@@ -220,19 +224,6 @@ class CloudpointRegistration:
         # [sin, cos, 0]
         # [0, 0, 1]
 
-
-        # 固定一个大概的旋转角, 斜向下 30 度
-        # R = np.array([
-        #     [1, 0, 0], 
-        #     [0, 0.5, -0.5], 
-        #     [0, 0.5, 0.5]
-        #     ])
-        R = np.array([
-            [1, 0, 0], 
-            [0, 0.707, -0.707], 
-            [0, 0.707, 0.707]
-            ])
-        
         # 确保是正交矩阵
         U, S, Vh = np.linalg.svd(R)
         R = np.dot(U, Vh)

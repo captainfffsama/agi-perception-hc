@@ -10,6 +10,7 @@ opencv-python
 numpy<2
 open3d
 redis
-torch
+torch # gpu版本
 torchvision
 tqdm
+pycuda

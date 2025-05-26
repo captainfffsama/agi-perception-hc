@@ -124,8 +124,8 @@ class YOLO_Segment:
             ratios.append(ratio)
 
         # 推理
+        input_data = np.concatenate(input_data, axis=0)
         if self.win_platform:
-            input_data = np.concatenate(input_data, axis=0)
             input_name = self.ort_session.get_inputs()[0].name
             outputs = self.ort_session.run(None, {input_name: input_data})
         else:

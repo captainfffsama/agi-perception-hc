@@ -53,7 +53,7 @@ class CloudpointRegistration:
 
         return T, Fitness, RMSE
     
-    def preprocess(self, pcd, voxel_size=0.01):
+    def preprocess(self, pcd, voxel_size=0.001):
         # 预处理（可选但推荐）
         # voxel_size 体素大小, 单位为米
         # 如果输入是NumPy数组，转换为PointCloud对象
@@ -70,6 +70,7 @@ class CloudpointRegistration:
         
         return pcd_down
     
+    # @classmethod
     def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=640, top=0, size=5):
         # pcds 是一个列表, 列表中每个元素是一个PointCloud对象, 或是单独一个PointCloud对象
         # show_pcd之后必须跟上.run(), 如 show_pcd(pcds).run(), 不然不会显示
@@ -294,7 +295,7 @@ class CloudpointRegistration:
         
         return origin, axis
 
-    def depth_to_pointcloud(self, depth_img, intrinsic, mask=None):
+    def depth_to_pointcloud(self, depth_img, intrinsic, mask=None, need_points=False):
         # 把深度图转换为点云
         h, w = depth_img.shape
         u, v = np.meshgrid(np.arange(w), np.arange(h))
@@ -306,6 +307,8 @@ class CloudpointRegistration:
         pcd_o3d = o3d.geometry.PointCloud()
         pcd_o3d.points = o3d.utility.Vector3dVector(points)
         source_pcd = pcd_o3d
+        if need_points:
+            return source_pcd, points
         return source_pcd
 
     def pointcloud_to_depth(self, points, intrinsic):

@@ -98,7 +98,7 @@ if __name__ == '__main__':
         t = time.time()
         kernel = np.ones((3, 3), np.uint8)
         mask = batchMasks[0][0].astype(np.uint8)
-        mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
+        # mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
         # mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=5)
         source_pcd = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask=mask) #  目前只有一类目标
         # print(f"点云转换时间: {time.time() - t}")

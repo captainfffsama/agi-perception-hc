@@ -92,15 +92,26 @@ class Pose_Estimation:
             outputs = self.trt_engine.infer(points)
         
         # 后处理
-        RT, size = self.post_process(outputs)
-        return RT, size, outputs
+        RT = self.post_process(outputs)
+        return RT
 
     def post_process(self, 
                      outputs: Union[np.ndarray, List[np.ndarray]]):
-        # print("outputs:", outputs)
-        RT, size = 0, 0
+        t = outputs[2][0]
+        r1 = outputs[0][0]
+        r2 = outputs[1][0]
+        r1 = normalize(r1)
+        r2 = normalize(r2)
+        # 正交化 r2（如果不确定 r1、r2 是否正交）
+        r2 = normalize(r2 - np.dot(r1, r2) * r1)
+        r3 = np.cross(r1, r2)
+        # 构建旋转矩阵
+        R = np.stack([r1, r2, r3], axis=1)
+        RT = np.eye(4, dtype=np.float32)
+        RT[:3, :3] = R
+        RT[:3, 3] = t
         
-        return RT, size
+        return RT
     
     def visualize(self, 
                   image: np.ndarray, 
@@ -141,6 +152,14 @@ def normalize(v):
 if __name__ == "__main__":
 
     target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
+    R = np.array([
+        [1, 0, 0], 
+        [0, 0, -1], 
+        [0, 1, 0]
+        ])
+    RT = np.eye(4, 4)
+    RT[:3, :3] = R
+    target_pcd.transform(RT)
 
     data = np.load("D:/workspace/datasets/pose/20250529134801.npz")
     points = data['xyz'].astype(np.float32)  # 假设数据中有一个名为'points'的键
@@ -150,23 +169,7 @@ if __name__ == "__main__":
     source_pcd.points = o3d.utility.Vector3dVector(points)
 
     model = Pose_Estimation()
-    rt, t, output = model.predict(points)
-    # print("outputs:", output)
-
-    t = output[2][0]
-
-    r1 = output[0][0]
-    r2 = output[1][0]
-    r1 = normalize(r1)
-    r2 = normalize(r2)
-    # 正交化 r2（如果不确定 r1、r2 是否正交）
-    r2 = normalize(r2 - np.dot(r1, r2) * r1)
-    r3 = np.cross(r1, r2)
-    # 构建旋转矩阵
-    R = np.stack([r1, r2, r3], axis=1)
-    RT = np.eye(4, dtype=np.float32)
-    RT[:3, :3] = R
-    RT[:3, 3] = t
+    RT = model.predict(points)
     print("RT:", RT)
     RT_inv = np.linalg.inv(RT)
 

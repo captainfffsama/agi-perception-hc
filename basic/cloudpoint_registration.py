@@ -70,6 +70,7 @@ class CloudpointRegistration:
         
         return pcd_down
     
+    # @classmethod
     def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=640, top=0, size=5):
         # pcds 是一个列表, 列表中每个元素是一个PointCloud对象, 或是单独一个PointCloud对象
         # show_pcd之后必须跟上.run(), 如 show_pcd(pcds).run(), 不然不会显示

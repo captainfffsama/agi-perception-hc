@@ -8,7 +8,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
 sys.path.append('thirdpart/BerxelSdkDriver/')
 from basic.cloudpoint_registration import *
 # 注意, 博升的相机参数目前就使用默认的640*400, 不同的分辨率, 它内部涉及到裁剪, 因此不能简单的倍数去对应内外参
-
+from pathlib import Path
 
 
 from thirdpart.BerxelSdkDriver.BerxelHawkDefines import *
@@ -271,6 +271,7 @@ class HawkDepth(object):
         tShowFrame.start()
 
 if __name__ == '__main__':
+    time_index = int(datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
     print('berxel depth camera test')
     detector = Detector(families='tag16h5')
     target_pcd_ = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
@@ -288,39 +289,58 @@ if __name__ == '__main__':
     seg_session = YOLO_Segment()
     cloudpoint_registration = CloudpointRegistration()
 
-    # 初始化相机
-    depthView = HawkDepth()
-    if depthView.openDevice() == False:
-        print("open device failed")
-        exit()
-    if depthView.startStream() == False:
-        print("start stream failed")
-        exit()
+    # # 初始化相机
+    # depthView = HawkDepth()
+    # if depthView.openDevice() == False:
+    #     print("open device failed")
+    #     exit()
+    # if depthView.startStream() == False:
+    #     print("start stream failed")
+    #     exit()
     # depthView.get_intrinsic()  # 获取相机内参
-    fx = depthView.fx  # 焦距
-    fy = depthView.fy  # 焦距
-    cx = depthView.cx  # 主点 x 坐标
-    cy = depthView.cy  # 主点 x 坐标
+    # fx = depthView.fx  # 焦距
+    # fy = depthView.fy  # 焦距
+    # cx = depthView.cx  # 主点 x 坐标
+    # cy = depthView.cy  # 主点 x 坐标
+    # intrinsic = {"fx": fx, "fy": fy, "cx": cx, "cy": cy}
+    fx = 389.1874084472656
+    fy = 389.1874084472656
+    cx = 318.0937805175781
+    cy = 200.7767181396484
     intrinsic = {"fx": fx, "fy": fy, "cx": cx, "cy": cy}
+
     # 相机内参
     K = np.array([[fx, 0, cx],
                 [0, fy, cy],
                 [0,  0,  1]], dtype=np.float64)
     dist = np.zeros((5, 1))  # 如果无畸变，也可以置为0
-    tag_size = 0.06  # 以米为单位，例如每个标签为 6cm
-    # tag_size = 0.313  # 以米为单位，例如每个标签为 6cm
+    # tag_size = 0.06  # 以米为单位，例如每个标签为 6cm
+    tag_size = 0.313  # 以米为单位，例如每个标签为 6cm
 
-    R_bo = R # np.eye(3)  # 举例：无旋转
-    t_bo = np.array([0.235, -0.175, 0.0])  # 举例：目标在标定板右侧10cm
-    # t_bo = np.array([0.685, 0.90, -1.715])  # 举例：目标在标定板右侧10cm
+    # R_bo = R # np.eye(3)  # 举例：无旋转
+    R_bo = np.eye(3)  # 举例：无旋转
+    # t_bo = np.array([0.235, -0.175, 0.0])  # 举例：目标在标定板右侧10cm
+    t_bo = np.array([0.685, 0.90, -1.715])  # 举例：目标在标定板右侧10cm
 
     RT_board_object = np.eye(4)
     RT_board_object[:3, :3] = R_bo
     RT_board_object[:3, 3] = t_bo
 
-    while True:
+    root_dir = "D:/workspace/datasets/pose-close"
+    images_path = []
+    depths_path = []
+
+    for dirpath, dirnames, filenames in os.walk(root_dir):
+        for filename in filenames:
+            if "color_" in filename:
+                images_path.append(os.path.join(dirpath, filename))
+                depths_path.append(os.path.join(dirpath, filename.replace("color_", "depth_")))
+
+    # while True:
+    for image_path, depth_path in zip(images_path, depths_path):
         # 获取一帧数据
-        img, depth_img = depthView.get_ready_frame()
+        img, depth_img = cv2.imread(image_path), cv2.imread(depth_path, cv2.IMREAD_UNCHANGED)
+        # img, depth_img = depthView.get_ready_frame()
         cv2.imshow('img', img)
         img_show = img.copy()
         img_tag = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
@@ -355,27 +375,27 @@ if __name__ == '__main__':
         for i in range(len(ids)):
             tag_id = ids[i]
             tag_3d = np.zeros((4, 3), dtype=np.float32)  # 初始化4个角点的3D坐标
-            if False:
+            if True:
                 if tag_id == 21:
                     tag_3d = np.array([
-                        [tag_size,         tag_size,          0],
-                        [tag_size,              0,          0],
-                        [0,                 0,                 0],
+                        [tag_size,         tag_size,        0],
+                        [tag_size,         0,               0],
+                        [0,                0,               0],
                         [0,                 tag_size,       0]
                     ])
                 elif tag_id == 26:
                     tag_3d = np.array([
-                        [tag_size,         tag_size,          0],
-                        [tag_size,  0,          0],
-                        [0,  0,                 0],
-                        [0,         tag_size,                 0]
+                        [tag_size,         tag_size,        0],
+                        [tag_size,         0,               0],
+                        [0,                0,               0],
+                        [0,                 tag_size,       0]
                     ]) + np.array([0.471, 0, 0])
                 elif tag_id == 20:
                     tag_3d = np.array([
-                        [tag_size,         tag_size,          0],
-                        [tag_size,  0,          0],
-                        [0,  0,                 0],
-                        [0,         tag_size,                 0]
+                        [tag_size,         tag_size,        0],
+                        [tag_size,         0,               0],
+                        [0,                0,               0],
+                        [0,                 tag_size,       0]
                     ]) + np.array([0, 0.473, 0])
                 elif tag_id == 25:
                     tag_3d = np.array([
@@ -394,24 +414,24 @@ if __name__ == '__main__':
                     ])
                 elif tag_id == 22:
                     tag_3d = np.array([
-                        [0,         0,          0],
-                        [0,  tag_size,          0],
-                        [tag_size,  tag_size,                 0],
-                        [tag_size,         0,                 0]
+                        [1.316,         0,          0],
+                        [1.316,  tag_size,          0],
+                        [1.316+tag_size,  tag_size,                 0],
+                        [1.316+tag_size,         0,                 0]
                     ]) + np.array([0.471, 0, 0])
                 elif tag_id == 28:
                     tag_3d = np.array([
-                        [0,         0,          0],
-                        [0,  tag_size,          0],
-                        [tag_size,  tag_size,                 0],
-                        [tag_size,         0,                 0]
+                        [1.316,         0,          0],
+                        [1.316,  tag_size,          0],
+                        [1.316+tag_size,  tag_size,                 0],
+                        [1.316+tag_size,         0,                 0]
                     ]) + np.array([0, 0.473, 0])
                 elif tag_id == 23:
                     tag_3d = np.array([
-                        [0,         0,          0],
-                        [0,  tag_size,          0],
-                        [tag_size,  tag_size,                 0],
-                        [tag_size,         0,                 0]
+                        [1.316,         0,          0],
+                        [1.316,  tag_size,          0],
+                        [1.316+tag_size,  tag_size,                 0],
+                        [1.316+tag_size,         0,                 0]
                     ]) + np.array([0.471, 0.473, 0])
 
                 elif tag_id == 8:
@@ -426,7 +446,7 @@ if __name__ == '__main__':
                         [2.825,         0,          -0.947],
                         [2.825,         0,          -0.634],
                         [2.825,         tag_size,   -0.634],
-                        [2.825,         tag_size,   0]
+                        [2.825,         tag_size,   -0.947]
                     ]) + np.array([0, 0, -0.471])
                 elif tag_id == 3:
                     tag_3d = np.array([
@@ -475,7 +495,7 @@ if __name__ == '__main__':
                     print(f"未知标签 ID: {tag_id}")
                     continue
 
-            if True:
+            if False:
             # 标签角点顺序: 左上, 右上, 右下, 左下
                 if tag_id == 7:
                     tag_3d = np.array([
@@ -523,38 +543,53 @@ if __name__ == '__main__':
 
             cv2.imshow('AprilTag Detection', img_show)
             batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
-            if len(batchMasks[0]) == 0 or batchMasks[0][0].sum() < 1000:
+
+            batchMasks = batchMasks[batchLabels == 0]
+            batchLabels = batchLabels[batchLabels == 0]
+            print("batchLabels", batchLabels)
+
+            if len(batchMasks) == 0 or batchMasks[0].sum() < 1000:
                 print("没有检测到目标")
-                time.sleep(0.5)
+                # time.sleep(0.5)
                 continue
-
-            mask = batchMasks[0][0].astype(np.uint8) * 255
-
-            depth_img[mask == 0] = 0
-            # img[mask == 0] = 0
             
+            mask = batchMasks[0].astype(np.uint8) * 255
+            kernel = np.ones((3, 3), np.uint8)
+            mask = cv2.erode(mask, kernel, iterations=5)
+
+            # depth_img[mask == 0] = 0
+            # img[mask == 0] = 0
             
             cv2.imshow('img', img)
             cv2.imshow('depth_img', depth_img)
             cv2.imshow('mask', mask)
-            target_pcd = o3d.geometry.PointCloud()
-            target_pcd.points = o3d.utility.Vector3dVector(np.asarray(target_pcd_.points))
-            target_pcd.transform(RT_camera_object)  # 将目标点云转换到相机坐标系
-            source_pcd = o3d.geometry.PointCloud()
-            _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
-            source_pcd.points = o3d.utility.Vector3dVector(points)
-            coordinate = cloudpoint_registration.set_coordinate([0, 0, 0])  # 设置坐标轴原点
-            cloudpoint_registration.show_pcd([target_pcd, source_pcd, target_pcd_, coordinate]).run()
+            # print(f"{Path(image_path).parent}/{Path(image_path).stem}_tag.png")
 
-            # num_index = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-            # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_tag.jpg", img_show)
-            # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_color.jpg", img)
-            # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_depth.png", depth_img)
-            # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_mask.png", mask)
+            # cv2.imwrite(f"{Path(image_path).parent}/{Path(image_path).stem}_tag.png", img_show)
+            # cv2.imwrite(f"{Path(image_path).parent}/{Path(image_path).stem}_mask.png", mask)
 
+            # target_pcd = o3d.geometry.PointCloud()
+            # target_pcd.points = o3d.utility.Vector3dVector(np.asarray(target_pcd_.points))
+            # target_pcd.transform(RT_camera_object)  # 将目标点云转换到相机坐标系
+
+            # source_pcd = o3d.geometry.PointCloud()
             # _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
-            # np.savez(f'D:/workspace/datasets/pose/{num_index}.npz', xyz=points, label=RT_camera_object)
+            # source_pcd.points = o3d.utility.Vector3dVector(points)
+
+            # coordinate = cloudpoint_registration.set_coordinate([0, 0, 0])  # 设置坐标轴原点
+            # cloudpoint_registration.show_pcd([target_pcd, source_pcd, target_pcd_, coordinate]).run()
+            # cloudpoint_registration.show_pcd([source_pcd]).run()
+
+            cv2.imwrite(f"D:/workspace/datasets/pose-close-all/{time_index}_tag.jpg", img_show)
+            cv2.imwrite(f"D:/workspace/datasets/pose-close-all/{time_index}_color.jpg", img)
+            cv2.imwrite(f"D:/workspace/datasets/pose-close-all/{time_index}_depth.png", depth_img)
+            cv2.imwrite(f"D:/workspace/datasets/pose-close-all/{time_index}_mask.png", mask)
+
+            _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
+            print(f"points shape: {points.shape}")
+            np.savez(f'D:/workspace/datasets/pose-close-all/{time_index}.npz', xyz=points, label=RT_camera_object)
             
+            time_index += 1
 
         # 可视化
         # depth_img = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
@@ -562,12 +597,12 @@ if __name__ == '__main__':
         # cv2.imshow("color", img)
 
         # num_index = datetime.datetime.now().strftime("%Y%m%d%H%M%S")
-        # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_color.jpg", img)
-        # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_depth.png", depth_img)
-        # cv2.imwrite(f"D:/workspace/datasets/pose/{num_index}_mask.png", mask)
+        # cv2.imwrite(f"f"{Path(image_path).parent}/{num_index}_color.jpg", img)
+        # cv2.imwrite(f"f"{Path(image_path).parent}/{num_index}_depth.png", depth_img)
+        # cv2.imwrite(f"f"{Path(image_path).parent}/{num_index}_mask.png", mask)
         # f.writelines(f"{num_index} {rvec[0]:.2f} {rvec[1]:.2f} {rvec[2]:.2f} {tvec[0]:.2f} {tvec[1]:.2f} {tvec[2]:.2f}\n")
 
-        ch = cv2.waitKey(1000)
+        ch = cv2.waitKey(1)
 
         if ch == 27:
             break

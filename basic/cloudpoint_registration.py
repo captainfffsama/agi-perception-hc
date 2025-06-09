@@ -239,30 +239,30 @@ class CloudpointRegistration:
     # 设置一个坐标轴(用于可视化)
     def set_coordinate(self, origin):
         coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(
-            size=0.25,  # 坐标轴大小为物体最大尺寸的20%
+            size=0.5,  # 坐标轴大小为物体最大尺寸的20%
             origin=origin  # 原点位置
         )
         # 设置坐标轴颜色：X轴红色，Y轴绿色，Z轴蓝色
         # 获取坐标轴的顶点和面
-        vertices = np.asarray(coordinate_frame.vertices)
-        triangles = np.asarray(coordinate_frame.triangles)
-        # 创建新的顶点颜色数组
-        vertex_colors = np.zeros((len(vertices), 3))
-        # 根据顶点位置设置颜色
-        for i, vertex in enumerate(vertices):
-            # 检查顶点是否在X轴上（X坐标最大）
-            if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
-                vertex_colors[i] = [1, 0, 0]  # 红色
-            # 检查顶点是否在Y轴上（Y坐标最大）
-            elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
-                vertex_colors[i] = [0, 1, 0]  # 绿色
-            # 检查顶点是否在Z轴上（Z坐标最大）
-            elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
-                vertex_colors[i] = [0, 0, 1]  # 蓝色
-            else:
-                # 对于原点或连接点，设置为白色
-                vertex_colors[i] = [1, 1, 1]
-        coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
+        # vertices = np.asarray(coordinate_frame.vertices)
+        # triangles = np.asarray(coordinate_frame.triangles)
+        # # 创建新的顶点颜色数组
+        # vertex_colors = np.zeros((len(vertices), 3))
+        # # 根据顶点位置设置颜色
+        # for i, vertex in enumerate(vertices):
+        #     # 检查顶点是否在X轴上（X坐标最大）
+        #     if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
+        #         vertex_colors[i] = [1, 0, 0]  # 红色
+        #     # 检查顶点是否在Y轴上（Y坐标最大）
+        #     elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
+        #         vertex_colors[i] = [0, 1, 0]  # 绿色
+        #     # 检查顶点是否在Z轴上（Z坐标最大）
+        #     elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
+        #         vertex_colors[i] = [0, 0, 1]  # 蓝色
+        #     else:
+        #         # 对于原点或连接点，设置为白色
+        #         vertex_colors[i] = [1, 1, 1]
+        # coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
 
         return coordinate_frame
 

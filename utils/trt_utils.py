@@ -92,6 +92,8 @@ class TRTEngine:
             
             # 构建配置
             config = builder.create_builder_config()
+
+            # 设置工作空间（只和构建引擎有关，与推理无关）
             workspace = 1 << 30 # 1GB
             if self.use_dynamic_batch:
                 if self.dynamic_batch[2] >= 16:
@@ -99,7 +101,6 @@ class TRTEngine:
             else:
                 if self.input_shape[0] >= 16:
                     workspace = 32 * workspace # 32G
-            
             config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace)  
 
             # 设置动态batch

@@ -27,7 +27,7 @@ class RGBD_Classify:
         onnx_path = os.path.join(resources_dir, "model/rgbd_classify.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
-        self.win_platform = platform.system().lower() != "windows"
+        self.win_platform = platform.system().lower() == "windows"
         if self.win_platform:
             providers = onnxruntime.get_available_providers()
             print(f"可用执行提供程序: {providers}")

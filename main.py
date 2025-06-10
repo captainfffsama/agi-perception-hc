@@ -2,13 +2,14 @@
 import platform
 import copy
 
-from basic.berxel_video import *
+# from basic.berxel_video import *
 import open3d as o3d
 import numpy as np
 from basic.cloudpoint_registration import *
 from basic.posture_send import *
 from basic.pose_estimate import *
 from basic.yolo_segment import *
+from basic.multi_camera import *
 
 save_pictures = False
 visualization = True
@@ -26,20 +27,10 @@ except:
 
 if __name__ == '__main__':
 
-    max_attempts = 5
+    # 初始化推理model
+    seg_session = YOLO_Segment()
 
-    # 初始化相机
-    depthView = HawkDepth()
-    if depthView.openDevice() == False:
-        print("open device failed")
-        exit()
-    if depthView.startStream() == False:
-        print("start stream failed")
-        exit()
-    time.sleep(1)
-
-    # 获取相机内参
-    intrinsic = depthView.get_intrinsic()
+    pose_session = Pose_Estimation()
 
     # 初始化点云注册
     cloudpoint_registration = CloudpointRegistration()
@@ -50,13 +41,19 @@ if __name__ == '__main__':
     # 载入模板点云
     target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
 
-    # 初始化推理
+    cameras = Cameras()
+
+    if cameras.init_cameras():
+        print("camera init success")
+    else:
+        print("camera init falid")
+        os._exit(0)
+    
+    # 获取相机内参
+    intrinsic = cameras.get_intrinsics()
+
     system_info = platform.system()
     print(f"当前系统: {system_info}")
-
-    seg_session = YOLO_Segment()
-
-    pose_session = Pose_Estimation()
 
     origin_point = np.array([0, 0, 0])
 
@@ -64,17 +61,27 @@ if __name__ == '__main__':
 
     print(' test icp ')
     while True:
-        RT_total = np.eye(4)
 
         t = time.time()
-        img, depth_img = depthView.get_ready_frame()
+        imgs_dict, depths_dict = cameras.get_frames()
         print(f"获取图像时间: {time.time() - t}")
-
-        depth_img_show = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+        imgs = []
+        ids = imgs_dict.keys()
+        for idx, img in imgs_dict.items():
+            imgs.append(img)
+            cv2.imshow(f'{idx}_color', img)
         
+        for idx, depth in depths_dict.items():
+            depth_display = cv2.normalize(depth, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+            depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
+            cv2.imshow(f"{idx}_depth", depth_display)
+        
+        # if cv2.waitKey(1) == ord('q'):
+        #     break
+        # imgs = np.stack(imgs, axis=0)
         t = time.time()
         batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
-        print(f"推理时间: {time.time() - t}")
+        print(f"{ids} 推理时间: {time.time() - t}")
         batch_preds_num = [] # 用来记录每一个相机中目标的数量
         for i in range(len(batchBoxes)): # 只保留第0类
             batch_preds_num.append(len(batchBoxes[i]))
@@ -101,13 +108,14 @@ if __name__ == '__main__':
                 batchPoints.append(cloud_point)
                 batchPcd.append(source_pcd)
 
-        if o3d_visualization:
-            coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
-            cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
+        # if o3d_visualization:
+        #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
+        #     cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
 
         if len(batchPoints) > 0:
             batchPoints = np.array(batchPoints, dtype=np.float32) # 统一处理成2000个点
             batchRT = pose_session.predict(batchPoints) # 预测位姿
+            # classify
             print("RT:", batchRT)
 
             # for i in range(len(batchPoints)):
@@ -176,8 +184,6 @@ if __name__ == '__main__':
         ch = cv2.waitKey(100) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:
             break
-
+    cameras.destroy_cameras()
     cv2.destroyAllWindows()
-
-    depthView.shoutdown()
 

@@ -86,7 +86,7 @@ class TRTEngine:
             
             # 构建配置
             config = builder.create_builder_config()
-            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)  # 1GB
+            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, (1 << 30) * 32)  # 1GB
 
             # 设置动态batch
             if self.dynamic_batch:
@@ -96,8 +96,8 @@ class TRTEngine:
                 
                 # 设置动态范围 (最小batch, 最优batch, 最大batch)
                 min_shape = (1,) + input_shape[1:]
-                opt_shape = (self.input_shape[0],) + input_shape[1:]
-                max_shape = (self.input_shape[0],) + input_shape[1:]
+                opt_shape = input_shape
+                max_shape = (input_shape[0] *  4,) + input_shape[1:]
                 
                 profile.set_shape(input_tensor.name, min_shape, opt_shape, max_shape)
                 config.add_optimization_profile(profile)

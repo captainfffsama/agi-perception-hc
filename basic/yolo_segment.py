@@ -49,7 +49,7 @@ class YOLO_Segment:
             engine_path = onnx_path.replace(".onnx", ".engine")
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
-            input_shape = (1, 3) + YoloArgs.input_shape
+            input_shape = (2, 3) + YoloArgs.input_shape
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8

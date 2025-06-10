@@ -2,18 +2,19 @@ import os
 import cv2
 import platform
 import numpy as np
-import onnxruntime
+# import onnxruntime
 from typing import List, Tuple, Union
 from collections import namedtuple
-import open3d as o3d
-from scipy.spatial.transform import Rotation
+# import open3d as o3d
+# from scipy.spatial.transform import Rotation
 
 # from .control_word import ControlWord
 
-try:
-    from utils.trt_utils import TRTEngine
-except:
-    TRTEngine = None
+from utils.trt_utils import TRTEngine
+# try:
+#     from utils.trt_utils import TRTEngine
+# except:
+#     TRTEngine = None
 
 
 Binding = namedtuple('Binding', ('name', 'dtype', 'shape', 'data', 'ptr'))
@@ -42,15 +43,15 @@ class Pose_Estimation:
             engine_path = onnx_path.replace(".onnx", ".engine")
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
-            input_shape = (1, 2000, 3)
+            input_shape = (8, 2000, 3)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
                                         image_dir,          # 量化校准的数据集路径
                                         cache_file,         # 量化缓存路径
                                         input_shape,        # 图像尺寸
-                                        False,              # 动态batch
-                                        self.preprocess)    # 量化时处理数据的预处理函数
+                                        True,              # 动态batch
+                                        None)    # 量化时处理数据的预处理函数
     
     def preprocess(self, 
                    points: np.ndarray, 
@@ -90,7 +91,7 @@ class Pose_Estimation:
             outputs = self.ort_session.run(None, {input_name: points})
         else:
             outputs = self.trt_engine.infer(points)
-        
+        outputs = [output.cpu() for output in outputs]
         # 后处理
         RT = self.post_process(outputs)
         return RT
@@ -103,7 +104,8 @@ class Pose_Estimation:
         
         r1 = normalize(r1)
         r2 = normalize(r2)
-        dot_product = np.sum(r1 * r2, axis=1, keepdims=True)  # (N, 1)
+        dot_product = r1 * r2
+        dot_product = dot_product.sum(axis=1, keepdims=True)
         r2_orthogonalized = normalize(r2 - dot_product * r1)
         r3 = np.cross(r1, r2_orthogonalized)
         R = np.stack([r1, r2, r3], axis=2)
@@ -160,34 +162,20 @@ def normalize(v):
 # python -m basic.yolo_segment    
 if __name__ == "__main__":
 
-    target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
-    R = np.array([
-        [1, 0, 0], 
-        [0, 0, -1], 
-        [0, 1, 0]
-        ])
-    RT = np.eye(4, 4)
-    RT[:3, :3] = R
-    target_pcd.transform(RT)
-
-    data = np.load("D:/workspace/datasets/pose/20250529134801.npz")
-    data2 = np.load("D:/workspace/datasets/pose/20250529134707.npz")
-    points = data['xyz'].astype(np.float32)  # 假设数据中有一个名为'points'的键
-    points2 = data2['xyz'].astype(np.float32)  # 假设数据中有一个名为'points'的键
-    labels = data['label']  # 假设数据中有一个名为'labels'的键
-    labels2 = data2['label']  # 假设数据中有一个名为'labels'的键
-    print(labels)
-    source_pcd = o3d.geometry.PointCloud()
-    source_pcd.points = o3d.utility.Vector3dVector(points)
-
+    points = np.zeros((2000, 3))
+    points2 = np.ones((2000, 3))
+    
     model = Pose_Estimation()
     
     points = model.preprocess(points)
     points2 = model.preprocess(points2)
-    points = np.stack([points, points2], axis=0)  # 增加batchsize
-    points = np.expand_dims(points, axis=0) if len(points.shape) == 2 else points
+    # points = np.stack([points, points2], axis=0)  # 增加batchsize
+    points = np.expand_dims(points2, axis=0) if len(points.shape) == 2 else points
     RT = model.predict(points)
     print("RT:", RT)
+    # 清理trt缓存, 否则程序退出会报错
+    if hasattr(model, 'trt_engine'):
+        del model.trt_engine
     # RT_inv = np.linalg.inv(RT)
 
     # # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'

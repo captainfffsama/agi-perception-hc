@@ -44,13 +44,15 @@ class Pose_Estimation:
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
             input_shape = (8, 2000, 3)
+            dynamic_batch = (1, 8, 32)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
                                         image_dir,          # 量化校准的数据集路径
                                         cache_file,         # 量化缓存路径
                                         input_shape,        # 图像尺寸
-                                        True,              # 动态batch
+                                        True,               # 开启动态batch
+                                        dynamic_batch,      # 动态batch的min,opt,max设置
                                         None)    # 量化时处理数据的预处理函数
     
     def preprocess(self, 

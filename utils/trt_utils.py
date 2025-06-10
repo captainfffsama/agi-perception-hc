@@ -92,7 +92,15 @@ class TRTEngine:
             
             # 构建配置
             config = builder.create_builder_config()
-            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, 1 << 30)  # 1GB
+            workspace = 1 << 30 # 1GB
+            if self.use_dynamic_batch:
+                if self.dynamic_batch[2] >= 16:
+                   workspace = 32 * workspace  # 32G
+            else:
+                if self.input_shape[0] >= 16:
+                    workspace = 32 * workspace # 32G
+            
+            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace)  
 
             # 设置动态batch
             if self.use_dynamic_batch:

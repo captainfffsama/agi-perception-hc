@@ -1,6 +1,7 @@
 # 流程测试
 import platform
 import copy
+import math
 
 # from basic.berxel_video import *
 import open3d as o3d
@@ -123,9 +124,17 @@ if __name__ == '__main__':
             
             batchLength.append(len(CropRgbs))    # 记录起始索引
         
-        # batch推理并将结果分配回每张图
-        cates, scores = cls_session.predict(CropRgbs, CropDepths)
-        batchCates = []       # 料箱分类结果
+        # 分类模型batch推理
+        cates, scores = [], []
+        maxbatchsize = 32
+        for i in range(0, math.ceil(len(CropRgbs)/maxbatchsize)):
+            tempcates, tempscores= cls_session.predict(CropRgbs[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))], 
+                                                       CropDepths[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))])
+            cates.extend(tempcates)
+            scores.extend(tempscores)
+
+        # 将分类结果分配回每张图
+        batchCates = []             # 料箱分类结果
         batchCateScores = []        # 料箱分类分数
         for i in range(len(batchLength)-1):
             start_idx = batchLength[i]

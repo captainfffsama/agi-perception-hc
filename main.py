@@ -1,6 +1,7 @@
 # 流程测试
 import platform
 import copy
+import math
 
 # from basic.berxel_video import *
 import open3d as o3d
@@ -100,8 +101,7 @@ if __name__ == '__main__':
 
         batchPoints = []
         batchPcd = []
-        batchCates = []       # 料箱分类结果
-        batchCateScores = []        # 料箱分类分数
+        batchLength = [0]   # 每个batch结果的起始索引
         depth_img = depth_img / 8000.0
         for i in range(len(batchMasks)): # 获取所有的目标
             CropRgbs, CropDepths = [], [] # 根据预测Box和掩码从原图中crop出rgb和depth
@@ -110,7 +110,7 @@ if __name__ == '__main__':
 
                 # 从原图从裁剪出rgb和depth
                 x1, y1, x2, y2 = batchBoxes[i][j]
-                crop_rgb = (img*(mask>0))[y1:y2, x1:x2]
+                crop_rgb = (img*(mask>0)[:, :, None])[y1:y2, x1:x2]
                 crop_depth = (depth_img*(mask>0))[y1:y2, x1:x2] * 1000 # 模型输入为mm
                 CropRgbs.append(crop_rgb)
                 CropDepths.append(crop_depth)
@@ -121,10 +121,26 @@ if __name__ == '__main__':
                 cloud_point = pose_session.preprocess(cloud_point) # 统一处理成2000个点
                 batchPoints.append(cloud_point)
                 batchPcd.append(source_pcd)
+            
+            batchLength.append(len(CropRgbs))    # 记录起始索引
+        
+        # 分类模型batch推理
+        cates, scores = [], []
+        maxbatchsize = 32
+        for i in range(0, math.ceil(len(CropRgbs)/maxbatchsize)):
+            tempcates, tempscores= cls_session.predict(CropRgbs[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))], 
+                                                       CropDepths[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))])
+            cates.extend(tempcates)
+            scores.extend(tempscores)
 
-            cates, scores = cls_session.predict(CropRgbs, CropDepths)
-            batchCates.append(cates)
-            batchCateScores.append(scores)
+        # 将分类结果分配回每张图
+        batchCates = []             # 料箱分类结果
+        batchCateScores = []        # 料箱分类分数
+        for i in range(len(batchLength)-1):
+            start_idx = batchLength[i]
+            end_idx = batchLength[i+1]
+            batchCates.append(cates[start_idx:end_idx])
+            batchCateScores.append(scores[start_idx:end_idx])
 
         # if o3d_visualization:
         #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]

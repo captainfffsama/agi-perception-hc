@@ -23,9 +23,6 @@ class YoloArgs:
     input_shape = (320, 512)  # (h, w)
 
 
-Binding = namedtuple('Binding', ('name', 'dtype', 'shape', 'data', 'ptr'))
-
-
 class YOLO_Segment:
     def __init__(self, Controller=None):
         print("这是YOLO_Segment模块")
@@ -49,15 +46,23 @@ class YOLO_Segment:
             engine_path = onnx_path.replace(".onnx", ".engine")
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
-            input_shape = (2, 3) + YoloArgs.input_shape
+            input_shape = (1, 3) + YoloArgs.input_shape
+            dynamic_batch = (1, 2, 8)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
                                         image_dir,          # 量化校准的数据集路径
                                         cache_file,         # 量化缓存路径
                                         input_shape,        # 图像尺寸
-                                        False,              # 动态batch
+                                        True,               # 开启动态batch
+                                        dynamic_batch,      # 动态batch的min,opt,max设置
                                         self.preprocess)    # 量化时处理数据的预处理函数
+
+        print("Warm up....")
+        dummy_input = cv2.imread(os.path.join(resources_dir, "picture/color.png"))
+        for _ in range(100):
+            self.predict(dummy_input)
+        print("Finish!")
     
     def preprocess(self, 
                    img: np.ndarray, 
@@ -400,7 +405,7 @@ class YOLO_Segment:
         return input_image_vis
 
 
-# python -m basic.yolo_segment    
+# python -m basic.yolo_segment
 if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
     image_path = os.path.join(resources_dir, "picture/color.png")

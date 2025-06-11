@@ -9,6 +9,7 @@ from basic.cloudpoint_registration import *
 from basic.posture_send import *
 from basic.pose_estimate import *
 from basic.yolo_segment import *
+from basic.rgbd_classify import *
 from basic.multi_camera import *
 
 save_pictures = False
@@ -29,6 +30,8 @@ if __name__ == '__main__':
 
     # 初始化推理model
     seg_session = YOLO_Segment()
+
+    cls_session = RGBD_Classify()
 
     pose_session = Pose_Estimation()
 
@@ -66,7 +69,7 @@ if __name__ == '__main__':
         imgs_dict, depths_dict = cameras.get_frames()
         print(f"获取图像时间: {time.time() - t}")
         imgs = []
-        ids = imgs_dict.keys()
+        ids = imgs_dict.keys()  # id为0和1为博升相机，深度需要除以8
         for idx, img in imgs_dict.items():
             imgs.append(img)
             cv2.imshow(f'{idx}_color', img)
@@ -97,16 +100,31 @@ if __name__ == '__main__':
 
         batchPoints = []
         batchPcd = []
+        batchCates = []       # 料箱分类结果
+        batchCateScores = []        # 料箱分类分数
         depth_img = depth_img / 8000.0
         for i in range(len(batchMasks)): # 获取所有的目标
+            CropRgbs, CropDepths = [], [] # 根据预测Box和掩码从原图中crop出rgb和depth
             for j in range(batchMasks[i].shape[0]):
                 mask = batchMasks[i][j].astype(np.uint8)
+
+                # 从原图从裁剪出rgb和depth
+                x1, y1, x2, y2 = batchBoxes[i][j]
+                crop_rgb = (img*(mask>0))[y1:y2, x1:x2]
+                crop_depth = (depth_img*(mask>0))[y1:y2, x1:x2] * 1000 # 模型输入为mm
+                CropRgbs.append(crop_rgb)
+                CropDepths.append(crop_depth)
+
                 # mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
                 # mask = cv2.dilate(mask.astype(np.uint8), kernel, iterations=5)
                 source_pcd, cloud_point = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
                 cloud_point = pose_session.preprocess(cloud_point) # 统一处理成2000个点
                 batchPoints.append(cloud_point)
                 batchPcd.append(source_pcd)
+
+            cates, scores = cls_session.predict(CropRgbs, CropDepths)
+            batchCates.append(cates)
+            batchCateScores.append(scores)
 
         # if o3d_visualization:
         #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]

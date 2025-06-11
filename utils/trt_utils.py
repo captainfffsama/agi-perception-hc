@@ -25,7 +25,8 @@ class TRTEngine:
                  image_dir: str="", 
                  cache_file: str="", 
                  input_shape: Tuple[int, int, int, int]=(5, 3, 320, 512), 
-                 dynamic_batch: bool=False, 
+                 use_dynamic_batch: bool=False,
+                 dynamic_batch: Tuple[int, int, int]=(1, 2, 8), 
                  preprecess_fun: Callable=None):
         """
         初始化参数
@@ -35,8 +36,12 @@ class TRTEngine:
             engine_file_path (str): 输出的 TensorRT 引擎文件路径
             fp16_mode (bool): 是否启用 FP16 模式
             int8_mode (bool): 是否启用 INT8 模式, 如果同时启动 FP16 和 INT8, 则优先使用 INT8
-            image_dir (bool): 校准数据集路径
-            dynamic_batch (bool): 是否启用动态batch
+            image_dir (str): 校准数据集路径
+            cache_file (str): 缓存保存路径
+            input_shape (Tuple[int, int, int, int]): 预设推理尺寸
+            use_dynamic_batch (bool): 是否使用动态batch
+            dynamic_batch (Tuple[int, int, int]): 动态batch的min,opt,max设置
+            preprecess_fun (Callable): 预处理函数, 用于量化处理数据
         """
         cuda.init()
         self.ctx = cuda.Device(0).make_context()
@@ -48,6 +53,7 @@ class TRTEngine:
         self.image_dir = image_dir
         self.cache_file = cache_file
         self.input_shape = input_shape
+        self.use_dynamic_batch = use_dynamic_batch
         self.dynamic_batch = dynamic_batch
         self.preprecess_fun = preprecess_fun
         if self.int8_mode:
@@ -86,18 +92,27 @@ class TRTEngine:
             
             # 构建配置
             config = builder.create_builder_config()
-            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, (1 << 30) * 32)  # 1GB
+
+            # 设置工作空间（只和构建引擎有关，与推理无关）
+            workspace = 1 << 30 # 1GB
+            if self.use_dynamic_batch:
+                if self.dynamic_batch[2] >= 16:
+                   workspace = 32 * workspace  # 32G
+            else:
+                if self.input_shape[0] >= 16:
+                    workspace = 32 * workspace # 32G
+            config.set_memory_pool_limit(trt.MemoryPoolType.WORKSPACE, workspace)  
 
             # 设置动态batch
-            if self.dynamic_batch:
+            if self.use_dynamic_batch:
                 profile = builder.create_optimization_profile()
                 input_tensor = network.get_input(0)
                 input_shape = input_tensor.shape
                 
                 # 设置动态范围 (最小batch, 最优batch, 最大batch)
-                min_shape = (1,) + input_shape[1:]
-                opt_shape = input_shape
-                max_shape = (input_shape[0] *  4,) + input_shape[1:]
+                min_shape = (self.dynamic_batch[0],) + input_shape[1:]
+                opt_shape = (self.dynamic_batch[1],) + input_shape[1:]
+                max_shape = (self.dynamic_batch[2],) + input_shape[1:]
                 
                 profile.set_shape(input_tensor.name, min_shape, opt_shape, max_shape)
                 config.add_optimization_profile(profile)

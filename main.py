@@ -70,15 +70,17 @@ if __name__ == '__main__':
         imgs_dict, depths_dict = cameras.get_frames()
         print(f"获取图像时间: {time.time() - t}")
         imgs = []
+        depths = []
         ids = imgs_dict.keys()  # id为0和1为博升相机，深度需要除以8
         for idx, img in imgs_dict.items():
             imgs.append(img)
-            cv2.imshow(f'{idx}_color', img)
+        #     cv2.imshow(f'{idx}_color', img)
         
         for idx, depth in depths_dict.items():
-            depth_display = cv2.normalize(depth, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
-            depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
-            cv2.imshow(f"{idx}_depth", depth_display)
+            depths.append(depth)
+        #     depth_display = cv2.normalize(depth, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+        #     depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
+        #     cv2.imshow(f"{idx}_depth", depth_display)
         
         # if cv2.waitKey(1) == ord('q'):
         #     break
@@ -96,15 +98,13 @@ if __name__ == '__main__':
             batchScores[i] = batchScores[i][batchLabels[i] == 0]
             batchLabels[i] = batchLabels[i][batchLabels[i] == 0]
         
-        if visualization:
-            seg_session.visualize(img, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
-
         batchPoints = []
         batchPcd = []
         batchLength = [0]   # 每个batch结果的起始索引
-        depth_img = depth_img / 8000.0
+        # depth_img = depth_img / 8000.0
         for i in range(len(batchMasks)): # 获取所有的目标
             CropRgbs, CropDepths = [], [] # 根据预测Box和掩码从原图中crop出rgb和depth
+            depth_img = depths[i]
             for j in range(batchMasks[i].shape[0]):
                 mask = batchMasks[i][j].astype(np.uint8)
 
@@ -123,34 +123,37 @@ if __name__ == '__main__':
                 batchPcd.append(source_pcd)
             
             batchLength.append(len(CropRgbs))    # 记录起始索引
-        
-        # 分类模型batch推理
-        cates, scores = [], []
-        maxbatchsize = 32
-        for i in range(0, math.ceil(len(CropRgbs)/maxbatchsize)):
-            tempcates, tempscores= cls_session.predict(CropRgbs[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))], 
-                                                       CropDepths[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))])
-            cates.extend(tempcates)
-            scores.extend(tempscores)
 
-        # 将分类结果分配回每张图
-        batchCates = []             # 料箱分类结果
-        batchCateScores = []        # 料箱分类分数
-        for i in range(len(batchLength)-1):
-            start_idx = batchLength[i]
-            end_idx = batchLength[i+1]
-            batchCates.append(cates[start_idx:end_idx])
-            batchCateScores.append(scores[start_idx:end_idx])
+            if visualization:
+                seg_session.visualize(imgs[i], batchBoxes[i], batchScores[i], batchMasks[i], batchLabels[i], vis=True)
+        
+        # # 分类模型batch推理
+        # cates, scores = [], []
+        # maxbatchsize = 32
+        # for i in range(0, math.ceil(len(CropRgbs)/maxbatchsize)):
+        #     tempcates, tempscores= cls_session.predict(CropRgbs[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))], 
+        #                                                CropDepths[i*maxbatchsize:min((i+1)*maxbatchsize, len(CropRgbs))])
+        #     cates.extend(tempcates)
+        #     scores.extend(tempscores)
+
+        # # 将分类结果分配回每张图
+        # batchCates = []             # 料箱分类结果
+        # batchCateScores = []        # 料箱分类分数
+        # for i in range(len(batchLength)-1):
+        #     start_idx = batchLength[i]
+        #     end_idx = batchLength[i+1]
+        #     batchCates.append(cates[start_idx:end_idx])
+        #     batchCateScores.append(scores[start_idx:end_idx])
 
         # if o3d_visualization:
         #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
         #     cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
 
-        if len(batchPoints) > 0:
-            batchPoints = np.array(batchPoints, dtype=np.float32) # 统一处理成2000个点
-            batchRT = pose_session.predict(batchPoints) # 预测位姿
-            # classify
-            print("RT:", batchRT)
+        # if len(batchPoints) > 0:
+        #     batchPoints = np.array(batchPoints, dtype=np.float32) # 统一处理成2000个点
+        #     batchRT = pose_session.predict(batchPoints) # 预测位姿
+        #     # classify
+        #     print("RT:", batchRT)
 
             # for i in range(len(batchPoints)):
 
@@ -214,7 +217,7 @@ if __name__ == '__main__':
         #     if ch == 27 or ch == 81 or ch == 113:
         #         break
 
-        cv2.imshow("depth", depth_img_show)
+        # cv2.imshow("depth", depth_img_show)
         ch = cv2.waitKey(100) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:
             break

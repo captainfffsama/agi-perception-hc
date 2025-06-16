@@ -4,7 +4,6 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
-from collections import namedtuple
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -31,7 +30,7 @@ class YOLO_Segment:
         onnx_path = os.path.join(resources_dir, "model/yolo_seg.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
-        self.win_platform = platform.system().lower() == "windows"
+        self.win_platform = platform.system().lower() != "windows"
         if self.win_platform:
             providers = onnxruntime.get_available_providers()
             print(f"可用执行提供程序: {providers}")
@@ -328,8 +327,8 @@ class YOLO_Segment:
             ratios_ = torch.Tensor(ratios).to(allBoxes)
 
         # 缩放bboxes
-        allBoxes[:, :, [0, 2]] /= ratios_
-        allBoxes[:, :, [1, 3]] /= ratios_
+        allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
+        allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
@@ -399,7 +398,7 @@ class YOLO_Segment:
          
         if vis:
             cv2.imshow("results",input_image_vis)   
-            cv2.waitKey(1)
+            cv2.waitKey(0)
             # cv2.destroyAllWindows()
 
         return input_image_vis
@@ -412,7 +411,7 @@ if __name__ == "__main__":
     image = cv2.imread(image_path)
 
     model = YOLO_Segment()
-    batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
+    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
     if len(batchBoxes[0]) == 0:
         print("No object were detected!")
     model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)

@@ -4,7 +4,6 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
-from collections import namedtuple
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -328,8 +327,8 @@ class YOLO_Segment:
             ratios_ = torch.Tensor(ratios).to(allBoxes)
 
         # 缩放bboxes
-        allBoxes[:, :, [0, 2]] /= ratios_
-        allBoxes[:, :, [1, 3]] /= ratios_
+        allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
+        allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):

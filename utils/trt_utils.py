@@ -68,6 +68,7 @@ class TRTEngine:
         # 准备输入输出缓冲区
         self.bindings = OrderedDict()
         self.binding_addrs = OrderedDict()
+        self.input_names = set()
         self.output_names = []
         
         self.initlize_trt()
@@ -223,6 +224,7 @@ class TRTEngine:
             shape[0] = batch_size
 
             if self.engine.get_tensor_mode(binding.name) == trt.TensorIOMode.INPUT:
+                self.input_names.add(binding.name)
                 self.context.set_input_shape(binding.name, shape)
 
             # 更新绑定数据
@@ -232,7 +234,7 @@ class TRTEngine:
             
 
     def infer(self, 
-              input_data:np.ndarray
+              input_data: np.ndarray,
               ) -> List[torch.Tensor]:
         """
         执行推理
@@ -250,7 +252,8 @@ class TRTEngine:
             self.set_binding_shape(batch_size)
 
         input_data = torch.Tensor(input_data).to(self.device)
-        self.binding_addrs['images'] = int(input_data.data_ptr())
+        assert len(self.input_names) == 1, f"当前接口模型支持单输入! 但获得输入:{self.input_names}"
+        self.binding_addrs[list(self.input_names)[0]] = int(input_data.data_ptr())
         
         # 调用计算核心执行计算过程
         self.ctx.push()

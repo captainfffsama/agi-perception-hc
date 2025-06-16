@@ -332,12 +332,12 @@ class YOLO_Segment:
 
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
-                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = np.einsum("ec, chw-> ehw", mcs, proto)
                     masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
-                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 

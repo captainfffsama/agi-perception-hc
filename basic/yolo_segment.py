@@ -134,7 +134,8 @@ class YOLO_Segment:
             input_name = self.ort_session.get_inputs()[0].name
             outputs = self.ort_session.run(None, {input_name: input_data})
         else:
-            outputs = self.trt_engine.infer(input_data)
+            input_dict = {"images": input_data}
+            outputs = self.trt_engine.infer(input_dict)
         
         # 后处理
         batchBoxes, batchScores, batchMasks, batchLabels = self.post_process(outputs, ori_size, ratios)

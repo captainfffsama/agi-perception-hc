@@ -2,7 +2,7 @@ import os
 import cv2
 import numpy as np
 from glob import glob
-from typing import Tuple, Callable, Any, List
+from typing import Tuple, Callable, Any, List, Dict
 from collections import namedtuple, OrderedDict
 
 import torch
@@ -107,15 +107,17 @@ class TRTEngine:
             # 设置动态batch
             if self.use_dynamic_batch:
                 profile = builder.create_optimization_profile()
-                input_tensor = network.get_input(0)
-                input_shape = input_tensor.shape
-                
-                # 设置动态范围 (最小batch, 最优batch, 最大batch)
-                min_shape = (self.dynamic_batch[0],) + input_shape[1:]
-                opt_shape = (self.dynamic_batch[1],) + input_shape[1:]
-                max_shape = (self.dynamic_batch[2],) + input_shape[1:]
-                
-                profile.set_shape(input_tensor.name, min_shape, opt_shape, max_shape)
+                # 设置各输入batch
+                for i in range(network.num_inputs):
+                    input_tensor = network.get_input(i)
+                    input_shape = input_tensor.shape
+                    
+                    # 设置动态范围 (最小batch, 最优batch, 最大batch)
+                    min_shape = (self.dynamic_batch[0],) + input_shape[1:]
+                    opt_shape = (self.dynamic_batch[1],) + input_shape[1:]
+                    max_shape = (self.dynamic_batch[2],) + input_shape[1:]
+                    
+                    profile.set_shape(input_tensor.name, min_shape, opt_shape, max_shape)
                 config.add_optimization_profile(profile)
 
             if self.int8_mode and builder.platform_has_fast_int8:
@@ -202,6 +204,9 @@ class TRTEngine:
             
             im = torch.Tensor(np.empty(shape, dtype=dtype)).to(self.device)
             self.bindings[name] = Binding(name, dtype, shape, im, int(im.data_ptr()))
+            
+            if self.engine.get_tensor_mode(name) == trt.TensorIOMode.INPUT:
+                self.input_names.add(name)
 
             if self.engine.get_tensor_mode(name) == trt.TensorIOMode.OUTPUT:
                 self.output_names.append(name)
@@ -224,7 +229,6 @@ class TRTEngine:
             shape[0] = batch_size
 
             if self.engine.get_tensor_mode(binding.name) == trt.TensorIOMode.INPUT:
-                self.input_names.add(binding.name)
                 self.context.set_input_shape(binding.name, shape)
 
             # 更新绑定数据
@@ -234,26 +238,28 @@ class TRTEngine:
             
 
     def infer(self, 
-              input_data: np.ndarray,
+              input_dict: Dict[str, np.ndarray],
               ) -> List[torch.Tensor]:
         """
         执行推理
         
         参数:
-            input_data (np.ndarray): 输入图像, shape为BCHW
+            input_data (Dict[str, np.ndarray]): 输入字典, 一般包含图像和其他信息，图像shape为BCHW
             
         返回:
             outputs (List[torch.Tensor]): 输出数据列表
         """
-        batch_size = len(input_data)
+        # 获取batch size
+        batch_size = len(list(input_dict.values())[0])
         
         # 设置动态batch形状
         if self.dynamic_batch:
             self.set_binding_shape(batch_size)
 
-        input_data = torch.Tensor(input_data).to(self.device)
-        assert len(self.input_names) == 1, f"当前接口模型支持单输入! 但获得输入:{self.input_names}"
-        self.binding_addrs[list(self.input_names)[0]] = int(input_data.data_ptr())
+        # 设置每个输入
+        for input_name in self.input_names:
+            input_data = torch.Tensor(input_dict[input_name]).to(self.device)
+            self.binding_addrs[input_name] = int(input_data.data_ptr())
         
         # 调用计算核心执行计算过程
         self.ctx.push()

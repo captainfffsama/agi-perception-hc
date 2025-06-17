@@ -21,7 +21,7 @@ class ClsArgs:
 
 class RGBD_Classify:
     def __init__(self, Controller=None):
-        print("这是YOLO_Segment模块")
+        print("这是RGBD_Classify模块")
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
         onnx_path = os.path.join(resources_dir, "model/rgbd_classify.onnx")
@@ -154,7 +154,8 @@ class RGBD_Classify:
             input_name = self.ort_session.get_inputs()[0].name
             outputs = self.ort_session.run(None, {input_name: input_data})
         else:
-            outputs = self.trt_engine.infer(input_data)
+            input_dict = {"images": input_data}
+            outputs = self.trt_engine.infer(input_dict)
         
         # 后处理
         batchLabels, batchScores = self.post_process(outputs)

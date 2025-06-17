@@ -409,6 +409,8 @@ if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
     image_path = os.path.join(resources_dir, "picture/color.png")
     image = cv2.imread(image_path)
+    cv2.imshow("image", image)
+
     model = YOLO_Segment()
     batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
     if len(batchBoxes[0]) == 0:

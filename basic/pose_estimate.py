@@ -78,7 +78,7 @@ class Pose_Estimation:
         return points
 
     def predict(self, 
-                points: Union[np.ndarray, List[np.ndarray]], labels: Union[np.ndarray, List[np.ndarray]] = np.array([0]),
+                points: Union[np.ndarray, List[np.ndarray]], labels,
                 ) -> Union[List[np.ndarray], List[np.ndarray], List[np.ndarray], List[np.ndarray]]:
         """
         包含了预处理，前向和后处理的完整预测流程
@@ -89,8 +89,11 @@ class Pose_Estimation:
 
         # 推理
         if self.win_platform:
-            input_name = [inp.name for inp in self.ort_session.get_inputs()]
-            outputs = self.ort_session.run(None, {input_name[0]: points, input_name[1]: labels})
+            input_feed = {
+                'points': points.astype(np.float32),
+                'obj_cls': labels.astype(np.int64),  # 如果是分类索引，确保是 int64 类型
+            }
+            outputs = self.ort_session.run(None, input_feed)
         else:
             outputs = self.trt_engine.infer(points)
         if self.win_platform:
@@ -169,16 +172,22 @@ def normalize(v):
 if __name__ == "__main__":
 
 
-    data = np.load(r"d:\workspace\datasets\pose-close-all2\20250613215988.npz")
+    data = np.load("resources/pose/point_000184.npz")
     point = data['xyz'] # shape: (N, 3)
-    # label = data['cls']
+    label = data['cls'].astype(np.int64)  # shape: (N,)
+    data = np.load("resources/pose/RT_000184.npz")
+    tRT = data['RT']  # shape: (4, 4)
     
     model = Pose_Estimation()
     
     point = model.preprocess(point).astype(np.float32)  # 转换为float32类型
-    # points = np.stack([points, points2], axis=0)  # 增加batchsize
-    points = np.expand_dims(point, axis=0) if len(point.shape) == 2 else point
-    RT = model.predict(points, np.array([1], np.int64))  # 假设标签为1
+    points = np.stack([point, point], axis=0)  # 增加batchsize
+    labels = np.stack([label, label], axis=0)
+
+    print("points.shape:", points.shape)  # 应该是 (B, 500, 3)
+    print("labels.shape:", labels.shape)  # 应该是 (B,) 或 (B, 1)，看你模型要求
+
+    RT = model.predict(points, labels)
     print("RT:", RT)
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
@@ -186,10 +195,13 @@ if __name__ == "__main__":
     # RT_inv = np.linalg.inv(RT)
 
     # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
-    # euler_label = Rotation.from_matrix(label[:3, :3]).as_euler('xyz', degrees=True)
-    # print("euler_label 欧拉角 (X-Y-Z 顺序):", euler_label)
+    euler_label = Rotation.from_matrix(tRT[:3, :3]).as_euler('xyz', degrees=True)
+    print("euler_tRT     欧拉角 (X-Y-Z 顺序):", euler_label)
     euler_predict = Rotation.from_matrix(RT[0][:3, :3]).as_euler('xyz', degrees=True)
     print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
+
+    print("translation:         ", tRT[:3, 3])
+    print("translation_predict: ", RT[0][:3, 3])
 
     # coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(
     #     size=0.5,  # 坐标轴大小

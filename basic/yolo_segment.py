@@ -4,6 +4,7 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
+import time
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -403,24 +404,11 @@ class YOLO_Segment:
 
         return input_image_vis
 
-
 # python -m basic.yolo_segment
 if __name__ == "__main__":
-    # resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-    # image_path = os.path.join(resources_dir, "picture/color.png")
-    # image = cv2.imread(image_path)
-
-    image_fold = "C:/Users/Admin/Downloads/6.13/6.13/Images/record"
-    images_path = []
-    depths_path = []
-    irs_path = []
-    for dirpath, dirnames, filenames in os.walk(image_fold):
-        for filename in filenames:
-            if "color" in filename:
-                images_path.append(os.path.join(dirpath, filename))
-                depths_path.append(os.path.join(dirpath, filename.replace("color", "depth")))
-                irs_path.append(os.path.join(dirpath, filename.replace("color", "ir")))
-
+    resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
+    image_path = os.path.join(resources_dir, "picture/color.png")
+    image = cv2.imread(image_path)
     model = YOLO_Segment()
     batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
     if len(batchBoxes[0]) == 0:
@@ -430,3 +418,5 @@ if __name__ == "__main__":
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
+    
+    cv2.waitKey(0)

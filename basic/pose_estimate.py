@@ -2,19 +2,19 @@ import os
 import cv2
 import platform
 import numpy as np
-# import onnxruntime
+import onnxruntime
 from typing import List, Tuple, Union
 from collections import namedtuple
-# import open3d as o3d
-# from scipy.spatial.transform import Rotation
+import open3d as o3d
+from scipy.spatial.transform import Rotation
 
 # from .control_word import ControlWord
 
-from utils.trt_utils import TRTEngine
-# try:
-#     from utils.trt_utils import TRTEngine
-# except:
-#     TRTEngine = None
+# from utils.trt_utils import TRTEngine
+try:
+    from utils.trt_utils import TRTEngine
+except:
+    TRTEngine = None
 
 
 Binding = namedtuple('Binding', ('name', 'dtype', 'shape', 'data', 'ptr'))
@@ -25,7 +25,7 @@ class Pose_Estimation:
         # print("这是Pose Estimate模块")
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-        onnx_path = os.path.join(resources_dir, "model/pose_test.onnx")
+        onnx_path = os.path.join(resources_dir, "model/pose.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
         self.win_platform = platform.system().lower() == "windows"
@@ -67,18 +67,18 @@ class Pose_Estimation:
             points (np.ndarray): 形状为(2000, 3)的点云数据.
         """
         num_points = points.shape[0]
-        if num_points > 2000:
+        if num_points > 500:
             # 如果点云数量超过2000，随机采样2000个点
-            indices = np.random.choice(num_points, 2000, replace=False)
+            indices = np.random.choice(num_points, 500, replace=False)
             points = points[indices]
-        elif num_points < 2000:
+        elif num_points < 500:
             # 如果点云数量少于2000，进行零填充
-            padding = np.zeros((2000 - num_points, 3), dtype=points.dtype)
+            padding = np.zeros((500 - num_points, 3), dtype=points.dtype)
             points = np.vstack((points, padding))
         return points
 
     def predict(self, 
-                points: Union[np.ndarray, List[np.ndarray]]
+                points: Union[np.ndarray, List[np.ndarray]], labels,
                 ) -> Union[List[np.ndarray], List[np.ndarray], List[np.ndarray], List[np.ndarray]]:
         """
         包含了预处理，前向和后处理的完整预测流程
@@ -89,11 +89,17 @@ class Pose_Estimation:
 
         # 推理
         if self.win_platform:
-            input_name = self.ort_session.get_inputs()[0].name
-            outputs = self.ort_session.run(None, {input_name: points})
+            input_feed = {
+                'points': points.astype(np.float32),
+                'obj_cls': labels.astype(np.int64),  # 如果是分类索引，确保是 int64 类型
+            }
+            outputs = self.ort_session.run(None, input_feed)
         else:
             outputs = self.trt_engine.infer(points)
-        outputs = [output.cpu() for output in outputs]
+        if self.win_platform:
+            outputs = [output for output in outputs]
+        else:
+            outputs = [output.cpu() for output in outputs]
         # 后处理
         RT = self.post_process(outputs)
         return RT
@@ -120,6 +126,7 @@ class Pose_Estimation:
         RT = np.eye(4, dtype=np.float32)
         RT = np.stack([RT] * r1.shape[0], axis=0)
         RT[:, :3, :3] = R
+        # t = [[1,1,1]] * r1.shape[0]  # 假设平移向量为 [1, 1, 1]
         RT[:, :3, 3] = t
         
         return RT
@@ -164,27 +171,37 @@ def normalize(v):
 # python -m basic.yolo_segment    
 if __name__ == "__main__":
 
-    points = np.zeros((2000, 3))
-    points2 = np.ones((2000, 3))
+
+    data = np.load("resources/pose/point_000184.npz")
+    point = data['xyz'] # shape: (N, 3)
+    label = data['cls'].astype(np.int64)  # shape: (N,)
+    data = np.load("resources/pose/RT_000184.npz")
+    tRT = data['RT']  # shape: (4, 4)
     
     model = Pose_Estimation()
     
-    points = model.preprocess(points)
-    points2 = model.preprocess(points2)
-    # points = np.stack([points, points2], axis=0)  # 增加batchsize
-    points = np.expand_dims(points2, axis=0) if len(points.shape) == 2 else points
-    RT = model.predict(points)
+    point = model.preprocess(point).astype(np.float32)  # 转换为float32类型
+    points = np.stack([point, point], axis=0)  # 增加batchsize
+    labels = np.stack([label, label], axis=0)
+
+    print("points.shape:", points.shape)  # 应该是 (B, 500, 3)
+    print("labels.shape:", labels.shape)  # 应该是 (B,) 或 (B, 1)，看你模型要求
+
+    RT = model.predict(points, labels)
     print("RT:", RT)
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
     # RT_inv = np.linalg.inv(RT)
 
-    # # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
-    # euler_label = Rotation.from_matrix(labels[:3, :3]).as_euler('xyz', degrees=True)
-    # print("euler_label 欧拉角 (X-Y-Z 顺序):", euler_label)
-    # euler_predict = Rotation.from_matrix(RT[:3, :3]).as_euler('xyz', degrees=True)
-    # print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
+    # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
+    euler_label = Rotation.from_matrix(tRT[:3, :3]).as_euler('xyz', degrees=True)
+    print("euler_tRT     欧拉角 (X-Y-Z 顺序):", euler_label)
+    euler_predict = Rotation.from_matrix(RT[0][:3, :3]).as_euler('xyz', degrees=True)
+    print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
+
+    print("translation:         ", tRT[:3, 3])
+    print("translation_predict: ", RT[0][:3, 3])
 
     # coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(
     #     size=0.5,  # 坐标轴大小

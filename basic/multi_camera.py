@@ -56,10 +56,10 @@ class Cameras:
             self.manager.stop()
             return 0
     
-    def get_frames(self):
+    def get_frames(self, show=False):
         frames = {}
         self.manager.get_current_frames(frames)
-        images, depths = {}, {}
+        images, depths, timestamps = {}, {}, {}
         for idx, info in frames.items():
             if not info['data_ready']:
                 continue
@@ -76,13 +76,15 @@ class Cameras:
                 self.frame_counts[idx] = 0
                 self.fps_texts[idx] = f"FPS: {fps:.2f}"
             # 可视化深度图（归一化到 0~255 以便显示）
-            # depth_display = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
-            # depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
-            # color_img = cv2.cvtColor(color_img, cv2.COLOR_BGR2RGB)
-            # cv2.imshow(f'Color Camera {idx}-{self.configs[idx].type}', color_img)
-            # cv2.imshow(f'Depth Camera {idx}-{self.configs[idx].type}', depth_display)
+            if show:
+                depth_display = cv2.normalize(depth_img, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
+                depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
+                color_img = cv2.cvtColor(color_img, cv2.COLOR_BGR2RGB)
+                cv2.imshow(f'Color Camera {idx}-{self.configs[idx].type}', color_img)
+                cv2.imshow(f'Depth Camera {idx}-{self.configs[idx].type}', depth_display)
             images[idx] = color_img
             depths[idx] = depth_img
+            timestamps[idx] = info['timestamp']
         return images, depths
     
     def get_intrinsics(self):
@@ -110,7 +112,7 @@ if __name__ == "__main__":
 
     if cameras.init_cameras():
         while True:
-            cameras.get_frames()
+            cameras.get_frames(show=True)
             if cv2.waitKey(1) == ord('q'):
                 break
         cameras.destroy_cameras()

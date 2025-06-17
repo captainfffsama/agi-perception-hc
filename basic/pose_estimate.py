@@ -6,7 +6,8 @@ import onnxruntime
 from typing import List, Tuple, Union
 from collections import namedtuple
 import open3d as o3d
-from scipy.spatial.transform import Rotation
+import time
+# from scipy.spatial.transform import Rotation
 
 # from .control_word import ControlWord
 
@@ -43,8 +44,8 @@ class Pose_Estimation:
             engine_path = onnx_path.replace(".onnx", ".engine")
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
-            input_shape = (8, 2000, 3)
-            dynamic_batch = (1, 8, 32)
+            input_shape = (1, 500, 3)
+            dynamic_batch = (1, 2, 2)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
@@ -181,25 +182,31 @@ if __name__ == "__main__":
     model = Pose_Estimation()
     
     point = model.preprocess(point).astype(np.float32)  # 转换为float32类型
-    points = np.stack([point, point], axis=0)  # 增加batchsize
-    labels = np.stack([label, label], axis=0)
+    # points = np.stack([point, point], axis=0)  # 增加batchsize
+    # labels = np.stack([label, label], axis=0)
 
-    print("points.shape:", points.shape)  # 应该是 (B, 500, 3)
-    print("labels.shape:", labels.shape)  # 应该是 (B,) 或 (B, 1)，看你模型要求
+    # print("points.shape:", points.shape)  # 应该是 (B, 500, 3)
+    # print("labels.shape:", labels.shape)  # 应该是 (B,) 或 (B, 1)，看你模型要求
 
-    RT = model.predict(points, labels)
+    t = time.time()
+    for i in range(100):
+        RT = model.predict(point, label)
+    print(time.time() - t)
     print("RT:", RT)
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
     # RT_inv = np.linalg.inv(RT)
 
-    # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
-    euler_label = Rotation.from_matrix(tRT[:3, :3]).as_euler('xyz', degrees=True)
-    print("euler_tRT     欧拉角 (X-Y-Z 顺序):", euler_label)
-    euler_predict = Rotation.from_matrix(RT[0][:3, :3]).as_euler('xyz', degrees=True)
-    print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
+    print("translation:         ", tRT)
+    print("translation_predict: ", RT)
 
+    # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
+    # euler_label = Rotation.from_matrix(tRT[:3, :3]).as_euler('xyz', degrees=True)
+    # print("euler_tRT     欧拉角 (X-Y-Z 顺序):", euler_label)
+    # euler_predict = Rotation.from_matrix(RT[0][:3, :3]).as_euler('xyz', degrees=True)
+    # print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
+    
     print("translation:         ", tRT[:3, 3])
     print("translation_predict: ", RT[0][:3, 3])
 

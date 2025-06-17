@@ -67,30 +67,20 @@ if __name__ == '__main__':
     while True:
 
         t = time.time()
-        imgs_dict, depths_dict = cameras.get_frames()
+        imgs_dict, depths_dict = cameras.get_frames(show=False)
         print(f"获取图像时间: {time.time() - t}")
         imgs = []
         depths = []
         ids = imgs_dict.keys()  # id为0和1为博升相机，深度需要除以8
         for idx, img in imgs_dict.items():
             imgs.append(img)
-        #     cv2.imshow(f'{idx}_color', img)
         
         for idx, depth in depths_dict.items():
             depths.append(depth)
-        #     depth_display = cv2.normalize(depth, None, 0, 255, cv2.NORM_MINMAX, dtype=cv2.CV_8U)
-        #     depth_display = cv2.applyColorMap(depth_display, cv2.COLORMAP_JET)  # 伪彩色映射
-        #     cv2.imshow(f"{idx}_depth", depth_display)
-        
-        # if cv2.waitKey(1) == ord('q'):
-        #     break
-        # imgs = np.stack(imgs, axis=0)
-        t = time.time()
-        batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(img)
-        print(f"{ids} 推理时间: {time.time() - t}")
-        batch_preds_num = [] # 用来记录每一个相机中目标的数量
+
+        batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(imgs)
+
         for i in range(len(batchBoxes)): # 只保留第0类
-            batch_preds_num.append(len(batchBoxes[i]))
             if len(batchBoxes[i]) == 0:
                 continue
             batchMasks[i] = batchMasks[i][batchLabels[i] == 0]

@@ -4,7 +4,6 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
-from collections import namedtuple
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -328,17 +327,17 @@ class YOLO_Segment:
             ratios_ = torch.Tensor(ratios).to(allBoxes)
 
         # 缩放bboxes
-        allBoxes[:, :, [0, 2]] /= ratios_
-        allBoxes[:, :, [1, 3]] /= ratios_
+        allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
+        allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
-                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = np.einsum("ec, chw-> ehw", mcs, proto)
                     masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
-                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 
@@ -423,18 +422,10 @@ if __name__ == "__main__":
                 irs_path.append(os.path.join(dirpath, filename.replace("color", "ir")))
 
     model = YOLO_Segment()
-    for image_name, depth_name, irs_name in zip(images_path, depths_path, irs_path):
-        image = cv2.imread(image_name)
-        depth = cv2.imread(depth_name, cv2.IMREAD_UNCHANGED)
-        batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
-        batchMasks = batchMasks[batchLabels == 0]
-        batchLabels = batchLabels[batchLabels == 0]
-        if len(batchBoxes[0]) != 1:
-            print("object error! ", image_name)
-            os.remove(image_name)
-            os.remove(depth_name)
-            os.remove(irs_name)
-        # model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
+    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
+    if len(batchBoxes[0]) == 0:
+        print("No object were detected!")
+    model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
 
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):

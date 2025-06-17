@@ -124,6 +124,21 @@ if __name__ == '__main__':
             
             batchLength.append(len(CropRgbs))    # 记录起始索引
         
+        # 这里要获取逻辑模块发过来的目标ID
+
+        # 如果没有获取到ID, 那么需要给出所有id的大致方位
+
+        # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
+
+        # cls_session.predict
+
+        # pose_session.predict 大约在3m以内开始给出比较准确的位姿, 从这开始调整机器人的夹抱位
+
+        # ICP
+
+        # redis发送位姿
+
+
         # 分类模型batch推理
         cates, scores = [], []
         maxbatchsize = 32

@@ -146,7 +146,7 @@ class YOLO_Segment:
                   masks: np.ndarray, 
                   labels: np.ndarray, 
                   iou_threshold: float=0.5, 
-                  score_threshold: float=0.2, 
+                  score_threshold: float=0.1, 
                   max_keep: int=100):
         """
         基于Numpy的NMS实现
@@ -227,7 +227,7 @@ class YOLO_Segment:
                   masks: torch.Tensor, 
                   labels: torch.Tensor,
                   iou_threshold: float = 0.5,
-                  score_threshold: float = 0.45,
+                  score_threshold: float = 0.1,
                   max_keep: int = 300,
                   ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """
@@ -407,15 +407,34 @@ class YOLO_Segment:
 
 # python -m basic.yolo_segment
 if __name__ == "__main__":
-    resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-    image_path = os.path.join(resources_dir, "picture/color.png")
-    image = cv2.imread(image_path)
+    # resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
+    # image_path = os.path.join(resources_dir, "picture/color.png")
+    # image = cv2.imread(image_path)
+
+    image_fold = "C:/Users/Admin/Downloads/6.13/6.13/Images/record"
+    images_path = []
+    depths_path = []
+    irs_path = []
+    for dirpath, dirnames, filenames in os.walk(image_fold):
+        for filename in filenames:
+            if "color" in filename:
+                images_path.append(os.path.join(dirpath, filename))
+                depths_path.append(os.path.join(dirpath, filename.replace("color", "depth")))
+                irs_path.append(os.path.join(dirpath, filename.replace("color", "ir")))
 
     model = YOLO_Segment()
-    batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
-    if len(batchBoxes[0]) == 0:
-        print("No object were detected!")
-    model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
+    for image_name, depth_name, irs_name in zip(images_path, depths_path, irs_path):
+        image = cv2.imread(image_name)
+        depth = cv2.imread(depth_name, cv2.IMREAD_UNCHANGED)
+        batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
+        batchMasks = batchMasks[batchLabels == 0]
+        batchLabels = batchLabels[batchLabels == 0]
+        if len(batchBoxes[0]) != 1:
+            print("object error! ", image_name)
+            os.remove(image_name)
+            os.remove(depth_name)
+            os.remove(irs_name)
+        # model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
 
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):

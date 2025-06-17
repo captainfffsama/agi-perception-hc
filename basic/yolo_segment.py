@@ -4,6 +4,7 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
+import time
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -145,7 +146,7 @@ class YOLO_Segment:
                   masks: np.ndarray, 
                   labels: np.ndarray, 
                   iou_threshold: float=0.5, 
-                  score_threshold: float=0.2, 
+                  score_threshold: float=0.1, 
                   max_keep: int=100):
         """
         基于Numpy的NMS实现
@@ -226,7 +227,7 @@ class YOLO_Segment:
                   masks: torch.Tensor, 
                   labels: torch.Tensor,
                   iou_threshold: float = 0.5,
-                  score_threshold: float = 0.45,
+                  score_threshold: float = 0.1,
                   max_keep: int = 300,
                   ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """
@@ -403,13 +404,11 @@ class YOLO_Segment:
 
         return input_image_vis
 
-
 # python -m basic.yolo_segment
 if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
     image_path = os.path.join(resources_dir, "picture/color.png")
     image = cv2.imread(image_path)
-
     model = YOLO_Segment()
     batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
     if len(batchBoxes[0]) == 0:
@@ -419,3 +418,5 @@ if __name__ == "__main__":
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
+    
+    cv2.waitKey(0)

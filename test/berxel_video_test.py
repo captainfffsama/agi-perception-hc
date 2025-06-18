@@ -1,9 +1,14 @@
+import sys
+import os
+
+sys.path.append(os.path.dirname(os.path.dirname(os.path.realpath(__file__))))
+sys.path.append('thirdpart/BerxelSdkDriver/')
+
 from basic.berxel_video import HawkDepth
 from basic.cloudpoint_registration import CloudpointRegistration
 import datetime
 import cv2
 import numpy as np
-import os
 from tqdm import tqdm
 import open3d as o3d
 from pathlib import Path
@@ -67,8 +72,8 @@ if __name__ == '__main__':
     RT_board_object[:3, 3] = t_bo
 
     # root_dir = "C:/Users/Admin/Downloads/6.13/6.13/Images/record"
-    root_dir = "D:/workspace/datasets/psoe_close616/class6/Images/record"
-    cls_label = 5
+    root_dir = "D:/workspace/datasets/zips/6.17/26.5cm/class1/Images/record"
+    cls_label = 0
     images_path = []
     depths_path = []
     irs_path = []

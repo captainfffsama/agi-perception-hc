@@ -60,7 +60,7 @@ class YOLO_Segment:
 
         print("Warm up....")
         dummy_input = cv2.imread(os.path.join(resources_dir, "picture/color.png"))
-        for _ in range(100):
+        for _ in range(2):
             self.predict(dummy_input)
         print("Finish!")
     
@@ -379,7 +379,8 @@ class YOLO_Segment:
                   scores: np.ndarray, 
                   masks: np.ndarray, 
                   labels: np.ndarray, 
-                  vis=False):
+                  vis=False,
+                  index=0):
         """
         可视化
 
@@ -399,7 +400,7 @@ class YOLO_Segment:
             input_image_vis[mask > 0] = input_image_vis[mask > 0] * 0.5 + np.array([[[0, 128, 255]]]) * 0.5
          
         if vis:
-            cv2.imshow("results",input_image_vis)   
+            cv2.imshow(f"results_{index}",input_image_vis)   
             cv2.waitKey(1)
             # cv2.destroyAllWindows()
 

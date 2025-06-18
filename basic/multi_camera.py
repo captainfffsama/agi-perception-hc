@@ -82,6 +82,7 @@ class Cameras:
                 color_img = cv2.cvtColor(color_img, cv2.COLOR_BGR2RGB)
                 cv2.imshow(f'Color Camera {idx}-{self.configs[idx].type}', color_img)
                 cv2.imshow(f'Depth Camera {idx}-{self.configs[idx].type}', depth_display)
+                cv2.waitKey(1)
             images[idx] = color_img
             depths[idx] = depth_img
             timestamps[idx] = info['timestamp']
@@ -113,7 +114,7 @@ if __name__ == "__main__":
     if cameras.init_cameras():
         while True:
             cameras.get_frames(show=True)
-            if cv2.waitKey(1) == ord('q'):
+            if cv2.waitKey(100) == ord('q'):
                 break
         cameras.destroy_cameras()
     

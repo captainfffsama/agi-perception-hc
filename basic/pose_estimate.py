@@ -7,6 +7,7 @@ from typing import List, Tuple, Union
 from collections import namedtuple
 import open3d as o3d
 import time
+from tqdm import tqdm
 # from scipy.spatial.transform import Rotation
 
 # from .control_word import ControlWord
@@ -45,7 +46,7 @@ class Pose_Estimation:
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
             input_shape = (1, 500, 3)
-            dynamic_batch = (1, 2, 2)
+            dynamic_batch = (1, 2, 32)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
@@ -79,7 +80,7 @@ class Pose_Estimation:
         return points
 
     def predict(self, 
-                points: Union[np.ndarray, List[np.ndarray]], labels,
+                points: Union[np.ndarray, List[np.ndarray]],
                 ) -> Union[List[np.ndarray], List[np.ndarray], List[np.ndarray], List[np.ndarray]]:
         """
         包含了预处理，前向和后处理的完整预测流程
@@ -87,16 +88,15 @@ class Pose_Estimation:
         # 预处理
         # points = self.preprocess(points)
         points = np.expand_dims(points, axis=0) if len(points.shape) == 2 else points
-
+        input_feed = {
+                'points': points.astype(np.float32),
+            }
         # 推理
         if self.win_platform:
-            input_feed = {
-                'points': points.astype(np.float32),
-                'obj_cls': labels.astype(np.int64),  # 如果是分类索引，确保是 int64 类型
-            }
+            
             outputs = self.ort_session.run(None, input_feed)
         else:
-            outputs = self.trt_engine.infer(points)
+            outputs = self.trt_engine.infer(input_feed)
         if self.win_platform:
             outputs = [output for output in outputs]
         else:
@@ -107,9 +107,11 @@ class Pose_Estimation:
 
     def post_process(self, 
                      outputs: Union[np.ndarray, List[np.ndarray]]):
-        t = outputs[2]
-        r1 = outputs[0]
-        r2 = outputs[1]
+        
+        cls_label = np.argmax(outputs[0], axis=1)
+        r1 = outputs[1]
+        r2 = outputs[2]
+        t  = outputs[3]
         
         r1 = normalize(r1)
         r2 = normalize(r2)
@@ -130,7 +132,7 @@ class Pose_Estimation:
         # t = [[1,1,1]] * r1.shape[0]  # 假设平移向量为 [1, 1, 1]
         RT[:, :3, 3] = t
         
-        return RT
+        return RT, cls_label
     
     def visualize(self, 
                   image: np.ndarray, 
@@ -175,31 +177,31 @@ if __name__ == "__main__":
 
     data = np.load("resources/pose/point_000184.npz")
     point = data['xyz'] # shape: (N, 3)
-    label = data['cls'].astype(np.int64)  # shape: (N,)
+    cls_label = data['cls'] # shape: (N,)
     data = np.load("resources/pose/RT_000184.npz")
     tRT = data['RT']  # shape: (4, 4)
     
     model = Pose_Estimation()
     
     point = model.preprocess(point).astype(np.float32)  # 转换为float32类型
-    # points = np.stack([point, point], axis=0)  # 增加batchsize
-    # labels = np.stack([label, label], axis=0)
+    points = np.stack([point] * 1, axis=0)  # 增加batchsize
 
     # print("points.shape:", points.shape)  # 应该是 (B, 500, 3)
     # print("labels.shape:", labels.shape)  # 应该是 (B,) 或 (B, 1)，看你模型要求
 
     t = time.time()
-    for i in range(100):
-        RT = model.predict(point, label)
-    print(time.time() - t)
-    print("RT:", RT)
+    for i in tqdm(range(100)):
+        RT, cls_label = model.predict(points)
+    print((time.time() - t) /100)
+    # print("RT:", RT)
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
     # RT_inv = np.linalg.inv(RT)
 
-    print("translation:         ", tRT)
-    print("translation_predict: ", RT)
+    # print("translation:         ", tRT)
+    # print("translation_predict: ", RT)
+    # print("cls_label:           ", cls_label)
 
     # 转换为欧拉角（单位：弧度），假设顺序为 'xyz'
     # euler_label = Rotation.from_matrix(tRT[:3, :3]).as_euler('xyz', degrees=True)
@@ -207,8 +209,8 @@ if __name__ == "__main__":
     # euler_predict = Rotation.from_matrix(RT[0][:3, :3]).as_euler('xyz', degrees=True)
     # print("euler_predict 欧拉角 (X-Y-Z 顺序):", euler_predict)
     
-    print("translation:         ", tRT[:3, 3])
-    print("translation_predict: ", RT[0][:3, 3])
+    # print("translation:         ", tRT[:3, 3])
+    # print("translation_predict: ", RT[0][:3, 3])
 
     # coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(
     #     size=0.5,  # 坐标轴大小

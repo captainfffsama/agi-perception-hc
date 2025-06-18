@@ -311,6 +311,12 @@ class CloudpointRegistration:
             return source_pcd, points
         return source_pcd
 
+    def get_cloud_points_center(self, points):
+        x = points[:, 0].mean()
+        y = points[:, 1].mean()
+        z = points[:, 2].mean()
+        return x, y, z
+    
     def pointcloud_to_depth(self, points, intrinsic):
         """
         将点云坐标转换为深度图坐标

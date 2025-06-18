@@ -92,6 +92,8 @@ class PostureSend:
         except KeyboardInterrupt:
             print("程序退出")
 
+    def get_target_id(self):
+        return 1
 
 if __name__ == "__main__":
     queue = PostureSend()

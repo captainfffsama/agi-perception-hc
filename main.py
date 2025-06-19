@@ -11,6 +11,7 @@ from basic.posture_send import *
 from basic.pose_estimate import *
 from basic.yolo_segment import *
 from basic.rgbd_classify import *
+from basic.cost_time import *
 from scipy.spatial.transform import Rotation
 
 np.set_printoptions(precision=6, suppress=True)
@@ -30,6 +31,8 @@ except:
 
 
 if __name__ == '__main__':
+
+    timer = TimerManager()
 
     # 初始化推理model
     seg_session = YOLO_Segment()
@@ -124,9 +127,9 @@ if __name__ == '__main__':
         # RTs_cemare_to_base = posture_send.get_cemare_rt()
 
         if system_info != 'windows':
-            # t = time.time()
-            imgs_dict, depths_dict = cameras.get_frames(show=True)
-            # print(f"获取图像时间: {time.time() - t}")
+            timer.start("get images")
+            imgs_dict, depths_dict = cameras.get_frames(show=False)
+            timer.stop("get images")
             if wait_camera_times > 0:
                 wait_camera_times -= 1
                 continue
@@ -135,9 +138,10 @@ if __name__ == '__main__':
         depths = []
         intrinsics = []
         ids = imgs_dict.keys()  # id为0和1为博升相机，深度需要除以8
-
+        timer.start("images list prepare")
         for idx, img in imgs_dict.items():
             imgs.append(img)
+            # cv2.imshow(f"{idx}", img)
         
         for idx, depth in depths_dict.items():
             if idx < 2:
@@ -149,10 +153,14 @@ if __name__ == '__main__':
         for idx, intrinsic in intrinsic_dict.items():
             intrinsics.append(intrinsic)
 
+        timer.stop("images list prepare")
+        timer.start("yolo-seg inference")
         batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(imgs)
+        timer.stop("yolo-seg inference")
 
+        timer.start("seg result process")
         for i in range(len(batchBoxes)):
-            seg_session.visualize(imgs[i], batchBoxes[i], batchScores[i], batchMasks[i], batchLabels[i], False, index=i)
+            seg_session.visualize(imgs[i], batchBoxes[i], batchScores[i], batchMasks[i], batchLabels[i], True, index=i)
             # 只保留第0类
             if len(batchBoxes[i]) == 0:
                 continue
@@ -173,7 +181,7 @@ if __name__ == '__main__':
             depth_img, img, intrinsic = depths[i], imgs[i], intrinsics[i]
             
             batchLength.append(len(batchMasks[i]))    # 记录起始索引
-            print(f"cemare {i} get {len(batchMasks[i])} boxes")
+            # print(f"cemare {i} get {len(batchMasks[i])} boxes")
             for j in range(len(batchMasks[i])):
                 mask = batchMasks[i][j].astype(np.uint8)
                 # mask = cv2.erode(mask, kernel, iterations=10) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
@@ -200,7 +208,7 @@ if __name__ == '__main__':
                 xyz_to_real = cloudpoint_registration.transform_to_base(xyz_to_base, RT_base_to_real)
                 # 筛选比较近距离的目标
                 if np.linalg.norm(xyz_to_base) < 5: # 近距离的, 可信
-                    batchPoint_dict[batchPoint_dict_index] = [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 100]
+                    batchPoint_dict[batchPoint_dict_index] = [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 10]
                     batchPoint_dict_index += 1
         
         # 简单跟踪, 用距离作为匹配
@@ -223,9 +231,14 @@ if __name__ == '__main__':
             for fidx, fsample in batchPoint_dict.items(): # 当前帧中的剩余的box
                 real_locs_dict[real_loc_index] = copy.deepcopy(fsample)
                 real_loc_index += 1
-
-        print("batchLength ", batchLength)
-
+        # 
+        for ridx in list(real_locs_dict.keys()):
+            if real_locs_dict[ridx][7] <= 0:
+                real_locs_dict.pop(ridx)
+        # print("batchLength ", batchLength)
+        timer.stop("seg result process")
+        
+        timer.start("pose and classify")
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
         if target_box_id and target_box_id in real_locs_dict.keys(): # 需要具体判断位姿的那个目标box, 暂定一个目标
             target_cloud_points = real_locs_dict[target_box_id][1]
@@ -236,36 +249,41 @@ if __name__ == '__main__':
             batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id][2], real_locs_dict[target_box_id][3])
             # print(batchScores, batchLabels)
             real_locs_dict[target_box_id].append(batchLabels[0])
-
+        timer.stop("pose and classify")
         # ICP
 
+        timer.start("send redis")
+        # [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 100]
         send_box_json = {}
         for idx, sample in real_locs_dict.items():
             send_box_json[idx] = [idx, sample[1], sample[2], sample[8:]] # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
             if len(sample[8:]) >= 2:
-                RT = sample[8]
+                RT = sample[8].tolist()
                 cls_label = sample[9]
             else:
                 RT = None
                 cls_label = None
-            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample[1][0], "world_xyz": sample[2][0], "RT": RT, "category": cls_label} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
-
+            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample[1][0].tolist(), "world_xyz": sample[2][0].tolist(), "RT": RT, "category": cls_label} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
         # redis发送位姿
+        send_box_json = json.dumps(send_box_json)
         posture_send.send_posture(send_box_json)
+        timer.stop("send redis")
+
+        timer.summary()
 
         # 可视化
-        show_locs = np.zeros((100, 100, 3))
-        cv2.circle(show_locs, (50, 50), 1, (0, 0, 255), 2)
-        for idx, box in send_box_json.items():
-            xyz = box['world_xyz']
-            print(idx, box)
-            try:
-                rt = box[3]
-            except:
-                print("这个箱子没有位姿")
-            cv2.circle(show_locs, (int(xyz[0]*10), int(xyz[2]*10)), radius=3, color=(255, 15*idx, 30*idx), thickness=1)
-            cv2.imshow("show_locs", show_locs)
-            cv2.waitKey(1)
+        show_locs = np.zeros((1000, 1000, 3))
+        cv2.circle(show_locs, (500, 500), 1, (0, 255, 255), 2)
+        cv2.putText(show_locs, "base", (500, 500), cv2.FONT_HERSHEY_COMPLEX_SMALL, 2, (255, 255, 30*idx), 2)
+        # [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 10]
+        for idx, box in real_locs_dict.items():
+            xyz = box[2][0]
+            # print(idx, box)
+            cv2.circle(show_locs, (int(xyz[0]*100), int(xyz[2]*100)), radius=3, color=(255, 255, 30*idx), thickness=2)
+            cv2.putText(show_locs, str(idx), (int(xyz[0]*100), int(xyz[2]*100-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 2, (255, 255, 30*idx), 2)
+        cv2.imshow("show_locs", show_locs)
+        
+        
 
 
 
@@ -345,9 +363,18 @@ if __name__ == '__main__':
         #         break
 
         # cv2.imshow("depth", depth_img_show)
-        ch = cv2.waitKey(0) & 0xFF
+        ch = cv2.waitKey(1) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:
             break
     # cameras.destroy_cameras()
     cv2.destroyAllWindows()
+    # 清理trt缓存, 否则程序退出会报错
+    if hasattr(seg_session, 'trt_engine'):
+        del seg_session.trt_engine
+
+    if hasattr(cls_session, 'trt_engine'):
+        del cls_session.trt_engine
+
+    if hasattr(pose_session, 'trt_engine'):
+        del pose_session.trt_engine
 

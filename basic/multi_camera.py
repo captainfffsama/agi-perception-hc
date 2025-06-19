@@ -43,8 +43,18 @@ class Cameras:
         if self.manager.start(self.configs):
             params = self.manager.get_all_cameras_parameters()
             for idx, param in params.items():
-                self.rgb_intrinsics[idx] = [param['rgb_intrinsics']['fx'], param['rgb_intrinsics']['fy'], param['rgb_intrinsics']['cx'], param['rgb_intrinsics']['cy']]
-                self.tof_intrinsics[idx] = [param['dep_intrinsics']['fx'], param['dep_intrinsics']['fy'], param['dep_intrinsics']['cx'], param['dep_intrinsics']['cy']]
+                self.rgb_intrinsics[idx] = {
+                   'fx': param['rgb_intrinsics']['fx'],
+                   'fy': param['rgb_intrinsics']['fy'],
+                   'cx': param['rgb_intrinsics']['cx'],
+                   'cy': param['rgb_intrinsics']['cy']
+                }
+                self.tof_intrinsics[idx] = {
+                    'fx': param['dep_intrinsics']['fx'],
+                    'fy': param['dep_intrinsics']['fy'],
+                    'cx': param['dep_intrinsics']['cx'],
+                    'cy': param['dep_intrinsics']['cy']
+                }
                 self.rgb_coeffs[idx] = [param['rgb_intrinsics']['coeffs'][i] for i in range(5)]
                 self.tof_coeffs[idx] = [param['dep_intrinsics']['coeffs'][i] for i in range(5)]
                 self.rgb_tof_r[idx] = [param['extrinsics']['rotation'][i] for i in range(9)]

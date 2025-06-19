@@ -104,7 +104,7 @@ if __name__ == '__main__':
         RTs_cemare_to_base[idx] = RT_4x4
     
     RT_base_to_real = np.array([[ 1.,   0.,   0.,   5. ],
-                                [ 0.,   1.,   0.,   5. ],
+                                [ 0.,   1.,   0.,   0. ],
                                 [ 0.,   0.,   1.,   5. ],
                                 [ 0.,   0.,   0.,   1. ]])
     wait_camera_times = 20
@@ -242,6 +242,13 @@ if __name__ == '__main__':
         send_box_json = {}
         for idx, sample in real_locs_dict.items():
             send_box_json[idx] = [idx, sample[1], sample[2], sample[8:]] # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
+            if len(sample[8:]) >= 2:
+                RT = sample[8]
+                cls_label = sample[9]
+            else:
+                RT = None
+                cls_label = None
+            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample[1][0], "world_xyz": sample[2][0], "RT": RT, "category": cls_label} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
 
         # redis发送位姿
         posture_send.send_posture(send_box_json)
@@ -250,7 +257,7 @@ if __name__ == '__main__':
         show_locs = np.zeros((100, 100, 3))
         cv2.circle(show_locs, (50, 50), 1, (0, 0, 255), 2)
         for idx, box in send_box_json.items():
-            xyz = box[2][0]
+            xyz = box['world_xyz']
             print(idx, box)
             try:
                 rt = box[3]

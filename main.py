@@ -210,8 +210,8 @@ if __name__ == '__main__':
                 for fidx, fsample in batchPoint_dict.items(): # 当前帧中的box
                     if np.linalg.norm(rsample[2] - fsample[2]) <= 0.4: # 在世界坐标中位置一致, 同一个目标
                         get_same_sample_flag = 1
-                        if fsample[5].shape[0] > rsample[5].shape[0]:
-                            real_locs_dict[ridx] = copy.deepcopy(fsample)
+                        # if fsample[5].shape[0] > rsample[5].shape[0]: # 更新条件
+                        real_locs_dict[ridx] = copy.deepcopy(fsample)
                         batchPoint_dict.pop(fidx) # 已经跟踪到了, 删除掉
                         break
                 if not get_same_sample_flag: # 如果没有匹配上, 说明可能当前位置上没有了, 计数减一, (需要考虑距离)

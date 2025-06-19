@@ -34,14 +34,7 @@
 ---
 
 ### orin上运行
-- 配置IP网段和相机一致
 ```
-# 已经写在启动项里, 如有问题检查 ip
-sudo ip addr add 192.168.10.1/24 dev eth0
-sudo ip link set eth0 up
-```
-
-
 - 启动感知代码
 ```
 cd /agibot/data/home/agi/agi-perception
@@ -72,7 +65,6 @@ LRANGE thread_safe_queue 0 1
 nohup python main.py > output.log 2>&1 &
 pkill -f "python main.py"
 ```
-
 
 ## 项目启动
 

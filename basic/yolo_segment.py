@@ -393,6 +393,8 @@ class YOLO_Segment:
             (Union[List[np.ndarray], List[np.ndarray], 
             List[np.ndarray], List[np.ndarray]]): 返回预测的boxes, scores, masks, labels
         """
+        if not vis:
+            return None
         input_image_vis = image.copy()
         for box, mask in zip(boxes, masks):
             x1, y1, x2, y2 = box

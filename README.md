@@ -1,8 +1,11 @@
-# agi-感知模块
+# agi-感知模块-V2
 
 ## 特别注意
 
-1. 目前ICP之前的粗配准是写死的, R矩阵为绕X轴旋转30度, T矩阵为中心点距离
+1. 料箱的位置采用全局坐标, 相机 -> 地盘 -> 地图
+2. 料箱数据分为粗和细, 首先发送粗略的方位, 用于给策略决定去拿哪个箱子
+3. 精细位姿由策略发过来具体料箱的ID
+4. 所有料箱在全局中进行跟踪
 
 ---
 ## 感知模块待开发组件 
@@ -10,21 +13,24 @@
 
 | 负责人 | 模块名称           | 输入                | 输出              | 进度|备注                                      |
 |-|-|-|-|-|-|
-| 暂 定 | 控制字解析模块 | json配置或者xml配置 | 各种控制条件 | 无 |细节未定 |
-| 杜 超 | 图像获取模块       | RGBD传感器配置      | RGBD图           | 主视角相机测试完成|可能是多个相机 (list)                     |
-| 张鸣磊 | 模型训练-掩码推理及后处理模块 | RGBD图              | 目标掩码区域      |单帧推理+后处理输出| 多帧需要确定 同一个target |
-| 黄嘉祺 | 单帧点云预处理模块 (**重建/滤波/补全**)         | target掩码 区域+RGBD           | 点云结构          |JBF初步实现| 侧重空洞补全的实际质量, 到底是补到地面还是箱体            |
-| 杜 超 | 模板配准模块           | 2组以上点云结构            | 6维位姿           | 特定相对位置下相对理论误差5mm以内|可能多个预设模板 (目前1个)                       |
-|俞元杰|AI数据工程-服务器训练|数据收集管理|数据集|2W+料箱/2W公开原箱| 考虑密集对象和更大丰富度的数据集采集 |
-|王臣臣|点云重建|多帧RGBD|精确点云数据|实验+精度提升| 考虑根据实际情况对源码进行调优 |
-| 杜 超 | 位姿输出模块(**跨进程跨系统**)           | 点云+模板    |   抓取点6维位姿   | redis传输和数据格式初步约定 | 无 |
+| 暂  定 | 控制字解析模块 | | | | |
+| 宋鸿章 | 多相机多线程图像获取 | | | | |
+| 杜  超 | 位姿估计模型 | | | | |
+| 张鸣磊 | 掩码推理及后处理模块-多batch-分类模型 | | | | |
+| 俞元杰 | AI数据工程-服务器训练-分类模型| | | | |
+| 黄嘉祺 | 单帧点云预处理模块 (**重建/滤波/补全**) | | | | |
+| 王臣臣 | 点云重建 | | | | |
+| 杜  超 | 全局跟踪 | | | |
+| 杜  超 | 整合模块-位姿输出(**跨进程跨系统**) | | | | |
+
 ---
 
-### 前期要求
-1. 可解释,有依据
-2. 输入输出明确
-3. 稳定复现
-4. 有问题及时沟通
+### 模块要求
+1. 适配不同类型的料箱
+2. 多个料箱的粗略位置
+3. 特定料箱的精确位姿-ICP
+4. 重建获取更精确的位姿
+5. 使用点云预处理
 ---
 
 ### orin上运行
@@ -42,24 +48,23 @@ cd /agibot/data/home/agi/agi-perception
 python main.py
 ```
 
-- 获取位姿
+- 获取位姿, 获得的是json格式
 ```
 redis-cli
 LRANGE thread_safe_queue 0 1
-"[
-1.0, 
-0.7784558855062021, 0.227651081978922, -0.5849627502624334, 
-0.014738538323134284, 0.9250295093838168, 0.37960924943586, 
--0.6275262622463408, 0.30413055032828334, -0.7167394216506883, 
-0.5804889914519962, -0.6578281144952958, 0.6464262336092342, 
-0.7557526208603383, -0.7327709882121366, 0.463693571269745, 
-0.36652467810723727, -0.7401402573737038, 0.7774567023929153
-]"
-0 配准置信度 必须大于0.96以上
-1-9 R矩阵[[1,2,3], [4,5,6], [7,8,9]]
-10-12 T矩阵[1,2,3]
-13-15 抓取点1
-16-18 抓取点2
+
+{
+    0: [0, array([[1.011042, 0.063677, 0.113449]]), array([[6.011042, 5.063677, 5.113449]]), []],
+    1: [1, array([[ 0.095263,  0.068925, -1.000761]]), array([[5.095263, 5.068925, 3.999239]]), [array([[ 0.90555 ,  0.447743, -0.016391, -0.10743 ],
+        [ 0.05364 , -0.151263, -0.98681 , -0.022954],
+        [-0.420835,  0.881275, -0.16105 , -0.025843],
+        [ 0.      ,  0.      ,  0.      ,  1.      ]], dtype=float32), 4]],
+    2: [2, array([[-6.736172,  0.561735, -0.807216]]), array([[-1.736172,  5.561735,  4.192784]]), []],
+    3: [3, array([[-0.850855,  0.509868,  6.597196]]), array([[ 4.149145,  5.509868, 11.597196]]), []],
+    4: [4, array([[5.444474, 4.451928, 0.831263]]), array([[10.444474,  9.451928,  5.831263]]), []],
+    5: [5, array([[5.482073, 4.747971, 0.836495]]), array([[10.482073,  9.747971,  5.836495]]), []],
+}
+# 其中, 编号为1的料箱为重点目标, 有详细的位姿和类别输出
 ```
 
 - 后台持续运行和杀死进程
@@ -154,37 +159,12 @@ if __name__ == "__main__":
 ```
 进行局部测试
 
-
-## 工具集成
-
-- [ ] [Set up project integrations](http://hc-agi-02/hc_agi_algorithm/agi-perception/-/settings/integrations)
-
-## 团队合作
-
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
-
-## 测试和部署
-
-使用 GitLab 中的内置持续集成。
-
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
-
-
 ---
 
 ### 后续重点泛化性优化方向
 
-1. 种类
-2. 位姿
-3. 堆叠
+1. 所有种类
+2. 精确位姿
+3. 空间障碍物感知
 
-### 后续重点精度优化方向
 

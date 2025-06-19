@@ -4,7 +4,7 @@ import platform
 import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
-from collections import namedtuple
+import time
 
 import torch
 import torchvision.ops.boxes as box_ops
@@ -21,9 +21,6 @@ class YoloArgs:
     iou_threshold = 0.45
     score_threshold = 0.25
     input_shape = (320, 512)  # (h, w)
-
-
-Binding = namedtuple('Binding', ('name', 'dtype', 'shape', 'data', 'ptr'))
 
 
 class YOLO_Segment:
@@ -50,14 +47,22 @@ class YOLO_Segment:
             image_dir = os.path.join(resources_dir, "int8_pics/")
             cache_file = os.path.join(resources_dir, "model/calibration.cache")
             input_shape = (1, 3) + YoloArgs.input_shape
+            dynamic_batch = (1, 2, 8)
             self.trt_engine = TRTEngine(onnx_path,          # onnx路径
                                         engine_path,        # engine路径
                                         True, False,        # 开启fp16, 关闭int8
                                         image_dir,          # 量化校准的数据集路径
                                         cache_file,         # 量化缓存路径
                                         input_shape,        # 图像尺寸
-                                        False,              # 动态batch
+                                        True,               # 开启动态batch
+                                        dynamic_batch,      # 动态batch的min,opt,max设置
                                         self.preprocess)    # 量化时处理数据的预处理函数
+
+        print("Warm up....")
+        dummy_input = cv2.imread(os.path.join(resources_dir, "picture/color.png"))
+        for _ in range(2):
+            self.predict(dummy_input)
+        print("Finish!")
     
     def preprocess(self, 
                    img: np.ndarray, 
@@ -129,7 +134,8 @@ class YOLO_Segment:
             input_name = self.ort_session.get_inputs()[0].name
             outputs = self.ort_session.run(None, {input_name: input_data})
         else:
-            outputs = self.trt_engine.infer(input_data)
+            input_dict = {"images": input_data}
+            outputs = self.trt_engine.infer(input_dict)
         
         # 后处理
         batchBoxes, batchScores, batchMasks, batchLabels = self.post_process(outputs, ori_size, ratios)
@@ -141,7 +147,7 @@ class YOLO_Segment:
                   masks: np.ndarray, 
                   labels: np.ndarray, 
                   iou_threshold: float=0.5, 
-                  score_threshold: float=0.2, 
+                  score_threshold: float=0.1, 
                   max_keep: int=100):
         """
         基于Numpy的NMS实现
@@ -222,7 +228,7 @@ class YOLO_Segment:
                   masks: torch.Tensor, 
                   labels: torch.Tensor,
                   iou_threshold: float = 0.5,
-                  score_threshold: float = 0.45,
+                  score_threshold: float = 0.1,
                   max_keep: int = 300,
                   ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """
@@ -323,17 +329,17 @@ class YOLO_Segment:
             ratios_ = torch.Tensor(ratios).to(allBoxes)
 
         # 缩放bboxes
-        allBoxes[:, :, [0, 2]] /= ratios_
-        allBoxes[:, :, [1, 3]] /= ratios_
+        allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
+        allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
-                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = np.einsum("ec, chw-> ehw", mcs, proto)
                     masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
-                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels)
+                boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
                 if len(boxes) > 0:
                     masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 
@@ -373,7 +379,8 @@ class YOLO_Segment:
                   scores: np.ndarray, 
                   masks: np.ndarray, 
                   labels: np.ndarray, 
-                  vis=False):
+                  vis=False,
+                  index=0):
         """
         可视化
 
@@ -386,6 +393,8 @@ class YOLO_Segment:
             (Union[List[np.ndarray], List[np.ndarray], 
             List[np.ndarray], List[np.ndarray]]): 返回预测的boxes, scores, masks, labels
         """
+        if not vis:
+            return None
         input_image_vis = image.copy()
         for box, mask in zip(boxes, masks):
             x1, y1, x2, y2 = box
@@ -393,21 +402,21 @@ class YOLO_Segment:
             input_image_vis[mask > 0] = input_image_vis[mask > 0] * 0.5 + np.array([[[0, 128, 255]]]) * 0.5
          
         if vis:
-            cv2.imshow("results",input_image_vis)   
+            cv2.imshow(f"results_{index}",input_image_vis)   
             cv2.waitKey(1)
             # cv2.destroyAllWindows()
 
         return input_image_vis
 
-
-# python -m basic.yolo_segment    
+# python -m basic.yolo_segment
 if __name__ == "__main__":
     resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
     image_path = os.path.join(resources_dir, "picture/color.png")
     image = cv2.imread(image_path)
+    cv2.imshow("image", image)
 
     model = YOLO_Segment()
-    batchBoxes, batchScores, batchMasks, batchLabels = model.predict(image)
+    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
     if len(batchBoxes[0]) == 0:
         print("No object were detected!")
     model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
@@ -415,3 +424,5 @@ if __name__ == "__main__":
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
+    
+    cv2.waitKey(0)

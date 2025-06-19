@@ -92,6 +92,14 @@ class PostureSend:
         except KeyboardInterrupt:
             print("程序退出")
 
+    def get_target_id(self):
+        retrieved_data = self.r.get('targetid')
+        if retrieved_data is not None:
+            data_back = json.loads(retrieved_data)
+            print(data_back)
+        else:
+            data_back = 1
+        return data_back
 
 if __name__ == "__main__":
     queue = PostureSend()

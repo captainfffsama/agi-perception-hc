@@ -311,6 +311,37 @@ class CloudpointRegistration:
             return source_pcd, points
         return source_pcd
 
+    def get_cloud_points_center(self, points):
+        x = points[:, 0].mean()
+        y = points[:, 1].mean()
+        z = points[:, 2].mean()
+        return x, y, z
+    
+    def transform_to_base(self, points, RT):
+        """
+        将点云坐标从当前坐标系转换到基准坐标系
+        
+        参数:
+            points: 点云坐标，可以是numpy数组或Open3D的PointCloud对象
+            RT: 4x4变换矩阵
+        
+        返回:
+            numpy.ndarray: 转换后的点云坐标
+        """
+        # 如果输入是Open3D的PointCloud对象，转换为numpy数组
+        if isinstance(points, o3d.geometry.PointCloud):
+            points = np.asarray(points.points)
+        if len(points.shape) == 1:
+            points = points.reshape(1, -1)
+        # 添加齐次坐标
+        ones = np.ones((points.shape[0], 1))
+        points_homogeneous = np.hstack((points, ones))
+        
+        # 应用变换矩阵
+        transformed_points = points_homogeneous @ RT.T
+        
+        return transformed_points[:, :3]
+    
     def pointcloud_to_depth(self, points, intrinsic):
         """
         将点云坐标转换为深度图坐标

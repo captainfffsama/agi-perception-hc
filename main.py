@@ -184,7 +184,7 @@ if __name__ == '__main__':
             # print(f"cemare {i} get {len(batchMasks[i])} boxes")
             for j in range(len(batchMasks[i])):
                 mask = batchMasks[i][j].astype(np.uint8)
-                # mask = cv2.erode(mask, kernel, iterations=10) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
+                mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
                 # mask = cv2.dilate(mask, kernel, iterations=10)
 
                 # 从原图从裁剪出rgb和depth, 用于分类
@@ -210,7 +210,8 @@ if __name__ == '__main__':
                 if np.linalg.norm(xyz_to_base) < 5: # 近距离的, 可信
                     batchPoint_dict[batchPoint_dict_index] = [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 10]
                     batchPoint_dict_index += 1
-        
+        timer.stop("seg result process")
+        timer.start("track")
         # 简单跟踪, 用距离作为匹配
         if len(real_locs_dict) > 0:
             for ridx, rsample in real_locs_dict.items(): # 历史世界坐标的位置
@@ -236,11 +237,13 @@ if __name__ == '__main__':
             if real_locs_dict[ridx][7] <= 0:
                 real_locs_dict.pop(ridx)
         # print("batchLength ", batchLength)
-        timer.stop("seg result process")
+        timer.stop("track")
         
         timer.start("pose and classify")
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
-        if target_box_id and target_box_id in real_locs_dict.keys(): # 需要具体判断位姿的那个目标box, 暂定一个目标
+        # 需要具体判断位姿的那个目标box, 暂定一个目标
+        # 只对胸部和头部的进行估计
+        if target_box_id and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id][0] in [0, 1]:
             target_cloud_points = real_locs_dict[target_box_id][1]
             target_cloud_points = pose_session.preprocess(target_cloud_points).astype(np.float32)  # 转换为float32类型
             RT = pose_session.predict(target_cloud_points)
@@ -250,7 +253,8 @@ if __name__ == '__main__':
             # print(batchScores, batchLabels)
             real_locs_dict[target_box_id].append(batchLabels[0])
         timer.stop("pose and classify")
-        # ICP
+
+        # ICP, 需要用头部或者胸部相机
 
         timer.start("send redis")
         # [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 100]

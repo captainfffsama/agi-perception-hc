@@ -379,7 +379,7 @@ class YOLO_Segment:
             batchMasks.append(crop_masks)
         
         
-        self.timer.summary()
+        # self.timer.summary()
         return batchBoxes, batchScores, batchMasks, batchLabels
     
     def visualize(self, 

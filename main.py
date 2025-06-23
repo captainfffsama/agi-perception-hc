@@ -270,7 +270,7 @@ if __name__ == '__main__':
         posture_send.send_posture(send_box_json)
         timer.stop("send redis")
 
-        # timer.summary()
+        timer.summary()
 
         # 可视化
         show_locs = np.zeros((1000, 1000, 3))

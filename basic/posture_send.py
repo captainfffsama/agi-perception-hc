@@ -7,8 +7,8 @@ import json
 
 class PostureSend:
     def __init__(self, max_size=1):
-        # self.r = redis.Redis(host='localhost', port=6379)
-        self.r = redis.Redis(host='192.168.158.94', port=6379, password='123456')
+        self.r = redis.Redis(host='localhost', port=6379)
+        # self.r = redis.Redis(host='192.168.158.94', port=6379, password='123456')
         self.queue_key = 'thread_safe_queue'
         self.max_size = max_size
 
@@ -105,7 +105,7 @@ class PostureSend:
             else:
                 print("键不存在")
         except: 
-            data_back = 1
+            data_back = -1
             print('get redis error')
         return data_back
 

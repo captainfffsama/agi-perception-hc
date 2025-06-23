@@ -94,7 +94,7 @@ class PostureSend:
             print("程序退出")
 
     def get_target_id(self):
-        key = 'mykey'
+        key = 'select_box'
         data_back = -1
         try:
             value = self.get(key)

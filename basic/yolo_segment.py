@@ -5,7 +5,7 @@ import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
 import time
-
+from basic.cost_time import *
 import torch
 import torchvision.ops.boxes as box_ops
 
@@ -25,6 +25,7 @@ class YoloArgs:
 
 class YOLO_Segment:
     def __init__(self, Controller=None):
+        self.timer = TimerManager()
         print("这是YOLO_Segment模块")
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
@@ -288,8 +289,9 @@ class YOLO_Segment:
         # 2. 按分数降序排序, 因为导出时使用topk已经完成排序，所以这里可以直接省略
         
         # 3. 执行类别无关NMS
+        self.timer.start("torch nms")
         keep = box_ops.nms(boxes, scores, iou_threshold)
-        
+        self.timer.stop("torch nms")
         # 4. 限制最大检测数量
         keep = keep[:max_keep]
         return boxes[keep], scores[keep], masks[keep], labels[keep]
@@ -313,6 +315,7 @@ class YOLO_Segment:
         c = np.arange(h, dtype=x1.dtype)[None, :, None]
         masks = masks * ((r >= x1) * (r < x2) * (c >= y1) * (c < y2))
         return masks
+
 
     def post_process(self, 
                      outputs: Union[List[np.ndarray], List[torch.Tensor]], 
@@ -352,6 +355,7 @@ class YOLO_Segment:
         allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
         allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
+        
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
                 boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
@@ -359,7 +363,9 @@ class YOLO_Segment:
                     masks = np.einsum("ec, chw-> ehw", mcs, proto)
                     masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
+                self.timer.start("yolo seg nms")
                 boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
+                self.timer.stop("yolo seg nms")
                 if len(boxes) > 0:
                     masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 
@@ -391,6 +397,9 @@ class YOLO_Segment:
             batchScores.append(scores)
             batchLabels.append(labels)
             batchMasks.append(crop_masks)
+        
+        
+        # self.timer.summary()
         return batchBoxes, batchScores, batchMasks, batchLabels
     
     def visualize(self, 
@@ -450,3 +459,6 @@ if __name__ == "__main__":
         del model.trt_engine
     
     cv2.waitKey(0)
+
+
+    

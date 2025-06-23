@@ -240,7 +240,7 @@ if __name__ == '__main__':
         
         timer.start("pose and classify")
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
-        if target_box_id and target_box_id in real_locs_dict.keys(): # 需要具体判断位姿的那个目标box, 暂定一个目标
+        if target_box_id >= 0 and target_box_id in real_locs_dict.keys(): # 需要具体判断位姿的那个目标box, 暂定一个目标
             target_cloud_points = real_locs_dict[target_box_id][1]
             target_cloud_points = pose_session.preprocess(target_cloud_points).astype(np.float32)  # 转换为float32类型
             RT = pose_session.predict(target_cloud_points)
@@ -263,9 +263,10 @@ if __name__ == '__main__':
             else:
                 RT = None
                 cls_label = None
+            # send_box_json[idx] = {"global_idx": str(idx)}
             send_box_json[idx] = {"global_idx": idx, "base_xyz": sample[1][0].tolist(), "world_xyz": sample[2][0].tolist(), "RT": RT, "category": cls_label} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
         # redis发送位姿
-        send_box_json = json.dumps(send_box_json)
+        # send_box_json = json.dumps(send_box_json)
         posture_send.send_posture(send_box_json)
         timer.stop("send redis")
 

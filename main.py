@@ -63,8 +63,9 @@ if __name__ == '__main__':
         # 获取相机内参
         intrinsic_dict = cameras.get_intrinsics()
     else:
-        image = cv2.imread("resources/picture2/img.jpg")
-        depth = cv2.imread("resources/picture2/depth_img.png", -1)
+        image = cv2.imread("resources/picture2/color_000092.png")
+        depth = cv2.imread("resources/picture2/depth_000092.png", -1)
+        label_RT = np.load("resources/picture2/RT_000092.npz")
         # cv2.imshow("image", image)
         # cv2.waitKey(1)
         fx = 389.1874084472656
@@ -85,7 +86,7 @@ if __name__ == '__main__':
         5: [ [0, 90, 30], np.array([0.15, 1, 0]).reshape(-1, 1)],
     }
 
-    RTs_cemare_to_base = {}
+    RTs_camera_to_base = {}
     for idx, rt in roll_t_xyz.items():
         
         # 1. 定义欧拉角（单位为度）
@@ -104,7 +105,7 @@ if __name__ == '__main__':
         RT_4x4 = np.vstack((RT_3x4, np.array([[0, 0, 0, 1]])))  # 4x4
 
         print("RT matrix (4x4):\n", RT_4x4)
-        RTs_cemare_to_base[idx] = RT_4x4
+        RTs_camera_to_base[idx] = RT_4x4
     
     RT_base_to_real = np.array([[ 1.,   0.,   0.,   5. ],
                                 [ 0.,   1.,   0.,   0. ],
@@ -124,7 +125,7 @@ if __name__ == '__main__':
         # 这里要获取逻辑模块发过来的目标ID, 如果有的话
         target_box_id = posture_send.get_target_id()
         # RT_base_to_real = posture_send.get_base_rt()
-        # RTs_cemare_to_base = posture_send.get_cemare_rt()
+        # RTs_camera_to_base = posture_send.get_camera_rt()
 
         if system_info != 'windows':
             timer.start("get images")
@@ -169,8 +170,6 @@ if __name__ == '__main__':
             batchScores[i] = batchScores[i][batchLabels[i] == 0]
             batchLabels[i] = batchLabels[i][batchLabels[i] == 0]
         
-        batchPoints = []
-        batchPcd = []
         batchLength = [0]   # 每个batch结果的起始索引
         CropRgbs, CropDepths = [], [] # 根据预测Box和掩码从原图中crop出rgb和depth
 
@@ -181,7 +180,7 @@ if __name__ == '__main__':
             depth_img, img, intrinsic = depths[i], imgs[i], intrinsics[i]
             
             batchLength.append(len(batchMasks[i]))    # 记录起始索引
-            # print(f"cemare {i} get {len(batchMasks[i])} boxes")
+            # print(f"camera {i} get {len(batchMasks[i])} boxes")
             for j in range(len(batchMasks[i])):
                 mask = batchMasks[i][j].astype(np.uint8)
                 mask = cv2.erode(mask, kernel, iterations=5) # 计算初始RT的时候, 如果边缘离群点太多, 会影响PCA计算三轴
@@ -190,25 +189,26 @@ if __name__ == '__main__':
                 # 从原图从裁剪出rgb和depth, 用于分类
                 x1, y1, x2, y2 = batchBoxes[i][j]
                 crop_rgb = (img*(mask>0)[:, :, None])[y1:y2, x1:x2]
-                crop_depth = (depth_img*(mask>0))[y1:y2, x1:x2] * 1000 # 模型输入为mm
+                crop_depth = (depth_img*(mask>0))[y1:y2, x1:x2]
+
+                seg_center = (int((x1+x2)/2), int((y1+y2)/2))
                 
                 CropRgbs.append(crop_rgb)
                 CropDepths.append(crop_depth)
                 # 用于位姿估计模型
-                source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
-                cloud_point = pose_session.preprocess(cloud_point_orign) # 统一处理成500个点
-                batchPoints.append(cloud_point)
-                batchPcd.append(source_pcd)
+                # source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
+                x, y, z = cloudpoint_registration.xy_to_uvz(seg_center, intrinsic, depth_img) #  目前只有一类目标
+                # cloud_point = pose_session.preprocess(cloud_point_orign) # 统一处理成500个点
 
                 # 每个箱子的中心的(粗略估计)
-                x, y, z = cloudpoint_registration.get_cloud_points_center(cloud_point)
+                # x, y, z = cloudpoint_registration.get_cloud_points_center(cloud_point)
                 # 转换到底座坐标系
-                xyz_to_base = cloudpoint_registration.transform_to_base(np.array([x, y, z]), RTs_cemare_to_base[i])
+                xyz_to_base = cloudpoint_registration.transform_to_base(np.array([x, y, z]), RTs_camera_to_base[i])
                 # 转换到世界坐标系
                 xyz_to_real = cloudpoint_registration.transform_to_base(xyz_to_base, RT_base_to_real)
                 # 筛选比较近距离的目标
                 if np.linalg.norm(xyz_to_base) < 5: # 近距离的, 可信
-                    batchPoint_dict[batchPoint_dict_index] = [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 10]
+                    batchPoint_dict[batchPoint_dict_index] = {'camera_id': i, 'box_mask_id': j, "base_xyz": xyz_to_base, "world_xyz": xyz_to_real, "crop_rgb": crop_rgb, "crop_depth": crop_depth, "counts": 10, "RT": None, "category": None}
                     batchPoint_dict_index += 1
         timer.stop("seg result process")
         timer.start("track")
@@ -217,14 +217,14 @@ if __name__ == '__main__':
             for ridx, rsample in real_locs_dict.items(): # 历史世界坐标的位置
                 get_same_sample_flag = 0
                 for fidx, fsample in batchPoint_dict.items(): # 当前帧中的box
-                    if np.linalg.norm(rsample[2] - fsample[2]) <= 0.4: # 在世界坐标中位置一致, 同一个目标
+                    if np.linalg.norm(rsample['world_xyz'] - fsample['world_xyz']) <= 0.4: # 在世界坐标中位置一致, 同一个目标
                         get_same_sample_flag = 1
                         # if fsample[5].shape[0] > rsample[5].shape[0]: # 更新条件
                         real_locs_dict[ridx] = copy.deepcopy(fsample)
                         batchPoint_dict.pop(fidx) # 已经跟踪到了, 删除掉
                         break
                 if not get_same_sample_flag: # 如果没有匹配上, 说明可能当前位置上没有了, 计数减一, (需要考虑距离)
-                    real_locs_dict[ridx][7] -= 1 # 计数减一
+                    real_locs_dict[ridx]['counts'] -= 1 # 计数减一
             for fidx, fsample in batchPoint_dict.items(): # 当前帧中的剩余的box
                 real_locs_dict[real_loc_index] = copy.deepcopy(fsample)
                 real_loc_index += 1
@@ -234,7 +234,7 @@ if __name__ == '__main__':
                 real_loc_index += 1
         # 
         for ridx in list(real_locs_dict.keys()):
-            if real_locs_dict[ridx][7] <= 0:
+            if real_locs_dict[ridx]['counts'] <= 0:
                 real_locs_dict.pop(ridx)
         # print("batchLength ", batchLength)
         timer.stop("track")
@@ -243,68 +243,65 @@ if __name__ == '__main__':
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
         # 需要具体判断位姿的那个目标box, 暂定一个目标
         # 只对胸部和头部的进行估计
-        if target_box_id and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id][0] in [0, 1]:
-            target_cloud_points = real_locs_dict[target_box_id][1]
-            target_cloud_points = pose_session.preprocess(target_cloud_points).astype(np.float32)  # 转换为float32类型
-            RT = pose_session.predict(target_cloud_points)
-            real_locs_dict[target_box_id].append(RT[0])
+        if target_box_id and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id]['camera_id'] in [0, 1]:
+            camera_id = real_locs_dict[target_box_id]['camera_id']
+            mask_id = real_locs_dict[target_box_id]['box_mask_id']
+            mask = batchMasks[camera_id][mask_id]
+            intrinsic = intrinsic_dict[camera_id]
+            depth_img = depths[camera_id]
+
+            source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
+            cloud_point = pose_session.preprocess(cloud_point_orign).astype(np.float32)  # 转换为float32类型, 统一处理成500个点
+            RT = pose_session.predict(cloud_point)
+            real_locs_dict[target_box_id]['RT'] = RT[0].tolist()
             # print(RT)
-            batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id][2], real_locs_dict[target_box_id][3])
+            batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth'])
             # print(batchScores, batchLabels)
-            real_locs_dict[target_box_id].append(batchLabels[0])
+            real_locs_dict[target_box_id]['category'] = batchLabels[0]
         timer.stop("pose and classify")
 
         # ICP, 需要用头部或者胸部相机
 
         timer.start("send redis")
-        # [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 100]
         send_box_json = {}
         for idx, sample in real_locs_dict.items():
-            send_box_json[idx] = [idx, sample[1], sample[2], sample[8:]] # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
-            if len(sample[8:]) >= 2:
-                RT = sample[8].tolist()
-                cls_label = sample[9]
-            else:
-                RT = None
-                cls_label = None
-            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample[1][0].tolist(), "world_xyz": sample[2][0].tolist(), "RT": RT, "category": cls_label} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
+            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample['base_xyz'][0].tolist(), "world_xyz": sample['world_xyz'][0].tolist(), "RT": sample['RT'], "category": sample['category']} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
         # redis发送位姿
         send_box_json = json.dumps(send_box_json)
         posture_send.send_posture(send_box_json)
         timer.stop("send redis")
+
+        # print("label_RT: ", label_RT["RT"])
 
         timer.summary()
 
         # 可视化
         show_locs = np.zeros((1000, 1000, 3))
         cv2.circle(show_locs, (500, 500), 1, (0, 255, 255), 2)
-        cv2.putText(show_locs, "base", (500, 500), cv2.FONT_HERSHEY_COMPLEX_SMALL, 2, (255, 255, 30*idx), 2)
-        # [i, xyz_to_base, xyz_to_real, crop_rgb, crop_depth, cloud_point_orign, source_pcd, 10]
+        cv2.putText(show_locs, "base", (500, 500), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
+
         for idx, box in real_locs_dict.items():
-            xyz = box[2][0]
-            # print(idx, box)
+            xyz = box['world_xyz'][0]
             cv2.circle(show_locs, (int(xyz[0]*100), int(xyz[2]*100)), radius=3, color=(255, 255, 30*idx), thickness=2)
-            cv2.putText(show_locs, str(idx), (int(xyz[0]*100), int(xyz[2]*100-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 2, (255, 255, 30*idx), 2)
+            RT = box['RT']
+            RT_str = "None"
+            if RT != None:
+                r = Rotation.from_matrix(np.array(RT)[:3, :3])
+                euler_rad = r.as_euler('xyz', degrees=False)
+                RT_str = (euler_rad * (180 / 3.1415926)).tolist()
+                RT_str = 'xyz:' + '-'.join(str(int(num)) for num in RT_str)
+                print(RT_str)
+            cv2.putText(show_locs, f"id_{idx}_{RT_str}", (int(xyz[0]*100), int(xyz[2]*100-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
         cv2.imshow("show_locs", show_locs)
         
-        
-
-
-
-
-
+        # # 对目标进行可视化
+        # if target_box_id and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id]['camera_id'] in [0, 1]:
+        #     source_pcd = real_locs_dict[target_box_id]['cpd']
+        #     RT = real_locs_dict[target_box_id]['RT']
 
         # if o3d_visualization:
         #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
         #     cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
-
-        # if len(batchPoints) > 0:
-        #     batchPoints = np.array(batchPoints, dtype=np.float32) # 统一处理成2000个点
-        #     batchRT = pose_session.predict(batchPoints) # 预测位姿
-        #     # classify
-        #     print("RT:", batchRT)
-
-            # for i in range(len(batchPoints)):
 
         # t = time.time()
         # RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点

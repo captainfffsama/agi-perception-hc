@@ -310,6 +310,13 @@ class CloudpointRegistration:
         if need_points:
             return source_pcd, points
         return source_pcd
+    
+    def xy_to_uvz(self, point, intrinsic, depth_img):
+        # 把深度图转换为点云
+        z = depth_img[point[0], point[1]]
+        x = (point[0] - intrinsic['cx']) * z / intrinsic['fx']
+        y = (point[1] - intrinsic['cy']) * z / intrinsic['fy']
+        return x, y, z
 
     def get_cloud_points_center(self, points):
         x = points[:, 0].mean()

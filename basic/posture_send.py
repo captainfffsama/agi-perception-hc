@@ -4,6 +4,8 @@ import threading
 import time
 import random
 import json
+import numpy as np
+from scipy.spatial.transform import Rotation
 
 class PostureSend:
     def __init__(self, max_size=1):
@@ -100,6 +102,33 @@ class PostureSend:
         except: 
             data_back = 1
         return data_back
+
+    def get_base_rt(self):
+        x, y, angle = 0, 0, 0
+        try:
+            retrieved_data = self.r.get('agvState')
+            data_back = json.loads(retrieved_data)["position"]
+            x, y, angle = data_back['x'], data_back['y'], data_back['angle'] * (180 / np.pi)
+        except: 
+            x, y, angle = 0, 0, 0
+        
+        rot = Rotation.from_euler('xyz', (0, 0, angle), degrees=True)
+        R_mat = rot.as_matrix()
+        t_vec = np.array([x, y, 0]).reshape(-1, 1)
+        RT_3x4 = np.hstack((R_mat, t_vec))  # 3x4
+        RT_base_to_real = np.vstack((RT_3x4, np.array([[0, 0, 0, 1]])))  # 4x4
+
+        return RT_base_to_real
+
+    def get_lift_angle(self):
+        lift, angle = 0, 0
+        try:
+            retrieved_data = self.r.get('agvState')
+            lift = json.loads(retrieved_data)["lift"]
+            angle = json.loads(retrieved_data)["angle"]
+        except: 
+            lift, angle = 0, 0
+        return lift, angle
 
 if __name__ == "__main__":
     queue = PostureSend()

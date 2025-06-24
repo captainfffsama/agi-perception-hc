@@ -12,13 +12,14 @@ from basic.pose_estimate import *
 from basic.yolo_segment import *
 from basic.rgbd_classify import *
 from basic.cost_time import *
+from basic.AxisTransformLift import *
 from scipy.spatial.transform import Rotation
 
 np.set_printoptions(precision=6, suppress=True)
 
 save_pictures = False
 visualization = True
-o3d_visualization = False
+o3d_visualization = True
 
 try:
     cv2.imshow("test", np.zeros((3, 3)))
@@ -46,14 +47,45 @@ if __name__ == '__main__':
 
     # 初始化姿态发送
     posture_send = PostureSend()
+    
+    # 初始化机器人上所有相机坐标
+    atfl = AxisTransformLift()
+    atfl.setFrontCam2VehicleCalib(Pose3D(10,0,0,0,0,0))   #前相机相对于车底盘
+    atfl.setBackCam2FrontCamCalib(Pose3D(11,0,0,0,0,0))   #后相机相对于前相机
+    atfl.setLeftCam2FrontCamCalib(Pose3D(12,0,0,0,0,0))   #左相机相对于前相机
+    atfl.setRightCam2FrontCamCalib(Pose3D(13,0,0,0,0,0))   #右相机相对于前相机
+    atfl.setBodyCamWaistFrontCamCalib(Pose3D(-3,0,0,0,0,0), Pose3D(7,0,0,0,0,0))   #前相机-腰部-胸部相机标定结果
+    atfl.setBodyCam2ArmBaseCalib(Pose3D(-11,0,0,0,0,0))           #胸部相机相对于手臂基座
+    atfl.setHeadCamNeckBodyCamCalib(Pose3D(-5,0,0,0,0,0), Pose3D(5,0,0,0,0,0))      #胸部相机-脖子-头部相机标定结果
+
+    AXIS_LEVEL_index_list = [AXIS_LEVEL.HEAD_CAM_AXIS, AXIS_LEVEL.BODY_CAM_AXIS, AXIS_LEVEL.FRONT_CAM_AXIS, AXIS_LEVEL.RIGHT_CAM_AXIS, AXIS_LEVEL.BACK_CAM_AXIS, AXIS_LEVEL.LEFT_CAM_AXIS]
 
     system_info = platform.system().lower()
     print(f"当前系统: {system_info}")
 
+    # 载入模板点云
+    target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
+    # 模板先绕x轴90, 再绕z轴-90
+    transform = np.identity(4)
+    pre_RT = np.array([
+            [0,  0, -1], 
+            [-1, 0,  0], 
+            [0,  1,  0]
+            ])
+    transform[0:3, 0:3] = pre_RT
+    target_pcd.transform(transform)
+
+    point1 = np.array([0.25, -0.085, 0]).reshape(3,)
+    point1 = pre_RT @ point1
+    point2 = np.array([-0.25, -0.085, 0]).reshape(3,)
+    point2 = pre_RT @ point2
+
+    # coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
+    # cloudpoint_registration.show_pcd([target_pcd, coordinate_frame]).run()
+
     if system_info != "windows":
         from basic.multi_camera import *
-        # 载入模板点云
-        target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
+        
         cameras = Cameras()
         if cameras.init_cameras():
             print("camera init success")
@@ -63,9 +95,9 @@ if __name__ == '__main__':
         # 获取相机内参
         intrinsic_dict = cameras.get_intrinsics()
     else:
-        image = cv2.imread("resources/picture2/color_000092.png")
-        depth = cv2.imread("resources/picture2/depth_000092.png", -1)
-        label_RT = np.load("resources/picture2/RT_000092.npz")
+        image = cv2.imread("resources/picture/color_000085.png")
+        depth = cv2.imread("resources/picture/depth_000085.png", -1)
+        # label_RT = np.load("resources/picture/RT_000092.npz")
         # cv2.imshow("image", image)
         # cv2.waitKey(1)
         fx = 389.1874084472656
@@ -125,7 +157,7 @@ if __name__ == '__main__':
         # 这里要获取逻辑模块发过来的目标ID, 如果有的话
         target_box_id = posture_send.get_target_id()
         # RT_base_to_real = posture_send.get_base_rt()
-        # RTs_camera_to_base = posture_send.get_camera_rt()
+        lift, angle = posture_send.get_lift_angle()
 
         if system_info != 'windows':
             timer.start("get images")
@@ -203,13 +235,19 @@ if __name__ == '__main__':
                 # 每个箱子的中心的(粗略估计)
                 # x, y, z = cloudpoint_registration.get_cloud_points_center(cloud_point)
                 # 转换到底座坐标系
-                xyz_to_base = cloudpoint_registration.transform_to_base(np.array([x, y, z]), RTs_camera_to_base[i])
+                p3d_vehicle = atfl.getRelativePose(AXIS_LEVEL_index_list[i], AXIS_LEVEL.VEHICLE_AXIS)
+                p3d_map = atfl.getRelativePose(AXIS_LEVEL_index_list[i], AXIS_LEVEL.MAP_AXIS)
+                RT_camera_to_base = atfl.get_rt(p3d_vehicle)
+                # RT_base_to_real = atfl.get_rt(p3d_map)
+                xyz_to_base = cloudpoint_registration.transform_to_base(np.array([x, y, z]), RT_camera_to_base)
+                # xyz_to_base = cloudpoint_registration.transform_to_base(np.array([x, y, z]), RTs_camera_to_base[i])
                 # 转换到世界坐标系
                 xyz_to_real = cloudpoint_registration.transform_to_base(xyz_to_base, RT_base_to_real)
                 # 筛选比较近距离的目标
-                if np.linalg.norm(xyz_to_base) < 5: # 近距离的, 可信
+                if np.linalg.norm(xyz_to_base) < 50: # 近距离的, 可信
                     batchPoint_dict[batchPoint_dict_index] = {'camera_id': i, 'box_mask_id': j, "base_xyz": xyz_to_base, "world_xyz": xyz_to_real, "crop_rgb": crop_rgb, "crop_depth": crop_depth, "counts": 10, "RT": None, "category": None}
                     batchPoint_dict_index += 1
+
         timer.stop("seg result process")
         timer.start("track")
         # 简单跟踪, 用距离作为匹配
@@ -220,7 +258,10 @@ if __name__ == '__main__':
                     if np.linalg.norm(rsample['world_xyz'] - fsample['world_xyz']) <= 0.4: # 在世界坐标中位置一致, 同一个目标
                         get_same_sample_flag = 1
                         # if fsample[5].shape[0] > rsample[5].shape[0]: # 更新条件
-                        real_locs_dict[ridx] = copy.deepcopy(fsample)
+                        if fsample['camera_id'] <= rsample['camera_id']: # 优先使用头部和腰部相机, 序列较小
+                            real_locs_dict[ridx] = copy.deepcopy(fsample)
+                        if fsample['camera_id'] == 1: # 优先使用腰部相机
+                            real_locs_dict[ridx] = copy.deepcopy(fsample)
                         batchPoint_dict.pop(fidx) # 已经跟踪到了, 删除掉
                         break
                 if not get_same_sample_flag: # 如果没有匹配上, 说明可能当前位置上没有了, 计数减一, (需要考虑距离)
@@ -252,8 +293,11 @@ if __name__ == '__main__':
 
             source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
             cloud_point = pose_session.preprocess(cloud_point_orign).astype(np.float32)  # 转换为float32类型, 统一处理成500个点
+            # 把点存起来供可视化
+            real_locs_dict[target_box_id]['point'] = cloud_point
+            real_locs_dict[target_box_id]['source_pcd'] = source_pcd
             RT = pose_session.predict(cloud_point)
-            real_locs_dict[target_box_id]['RT'] = RT[0].tolist()
+            real_locs_dict[target_box_id]['RT'] = RT[0]
             # print(RT)
             batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth'])
             # print(batchScores, batchLabels)
@@ -261,57 +305,72 @@ if __name__ == '__main__':
         timer.stop("pose and classify")
 
         # ICP, 需要用头部或者胸部相机
+        source_pcd = real_locs_dict[target_box_id]['source_pcd']
+        depth_img_show = depths_dict[real_locs_dict[target_box_id]['camera_id']]
+        RT = real_locs_dict[target_box_id]['RT']
+
+        T_inv = np.linalg.inv(RT)
+
+        coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
+        cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
+
+        cloudpoint_registration.apply_RT(source_pcd, T_inv)
+        if o3d_visualization:
+            # 可视化配准后的点云
+            cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
+        
+        continue
+
+        t = time.time()
+        icp_RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点
+        # print(f"配准时间: {time.time() - t}")
+        print(f"Fitness: {Fitness}, RMSE: {RMSE}")
+        # if o3d_visualization:
+        #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
+        #     cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
 
         timer.start("send redis")
         send_box_json = {}
         for idx, sample in real_locs_dict.items():
-            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample['base_xyz'][0].tolist(), "world_xyz": sample['world_xyz'][0].tolist(), "RT": sample['RT'], "category": sample['category']} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
+            send_box_json[idx] = {"global_idx": idx, "base_xyz": sample['base_xyz'][0].tolist(), "world_xyz": sample['world_xyz'][0].tolist(), "RT": sample['RT'].tolist(), "category": sample['category']} # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
         # redis发送位姿
         send_box_json = json.dumps(send_box_json)
         posture_send.send_posture(send_box_json)
         timer.stop("send redis")
 
-        # print("label_RT: ", label_RT["RT"])
+        # timer.summary()
 
-        timer.summary()
+        # # 平面可视化
+        # show_locs = np.zeros((1000, 1000, 3))
+        # cv2.circle(show_locs, (500, 500), 1, (0, 255, 255), 2)
+        # cv2.putText(show_locs, "base", (500, 500), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
 
-        # 可视化
-        show_locs = np.zeros((1000, 1000, 3))
-        cv2.circle(show_locs, (500, 500), 1, (0, 255, 255), 2)
-        cv2.putText(show_locs, "base", (500, 500), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
-
-        for idx, box in real_locs_dict.items():
-            xyz = box['world_xyz'][0]
-            cv2.circle(show_locs, (int(xyz[0]*100), int(xyz[2]*100)), radius=3, color=(255, 255, 30*idx), thickness=2)
-            RT = box['RT']
-            RT_str = "None"
-            if RT != None:
-                r = Rotation.from_matrix(np.array(RT)[:3, :3])
-                euler_rad = r.as_euler('xyz', degrees=False)
-                RT_str = (euler_rad * (180 / 3.1415926)).tolist()
-                RT_str = 'xyz:' + '-'.join(str(int(num)) for num in RT_str)
-                print(RT_str)
-            cv2.putText(show_locs, f"id_{idx}_{RT_str}", (int(xyz[0]*100), int(xyz[2]*100-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
-        cv2.imshow("show_locs", show_locs)
-        
-        # # 对目标进行可视化
-        # if target_box_id and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id]['camera_id'] in [0, 1]:
-        #     source_pcd = real_locs_dict[target_box_id]['cpd']
-        #     RT = real_locs_dict[target_box_id]['RT']
-
-        # if o3d_visualization:
-        #     coordinate_frame = cloudpoint_registration.set_coordinate(origin_point) # 获得一个坐标轴, 原点是 [0,0,0]
-        #     cloudpoint_registration.show_pcd([source_pcd, coordinate_frame]).run()
+        # for idx, box in real_locs_dict.items():
+        #     xyz = box['world_xyz'][0]
+        #     cv2.circle(show_locs, (int(xyz[0]*10), int(xyz[2]*10)), radius=3, color=(255, 255, 30*idx), thickness=2)
+        #     RT = box['RT']
+        #     RT_str = "None"
+        #     if RT != None:
+        #         r = Rotation.from_matrix(np.array(RT)[:3, :3])
+        #         euler_rad = r.as_euler('xyz', degrees=False)
+        #         RT_str = (euler_rad * (180 / 3.1415926)).tolist()
+        #         RT_str = 'xyz:' + '-'.join(str(int(num)) for num in RT_str)
+        #         print(RT_str)
+        #     cv2.putText(show_locs, f"id_{idx}_{RT_str}", (int(xyz[0]*10), int(xyz[2]*10-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 30*idx), 1)
+        # cv2.imshow("show_locs", show_locs)
+        # cv2.waitKey(1)
 
         # t = time.time()
         # RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd) # 基本上已经对其到原点
         # # print(f"配准时间: {time.time() - t}")
         # print(f"Fitness: {Fitness}, RMSE: {RMSE}")
 
-        # # 应用配准结果
-        # cloudpoint_registration.apply_RT(source_pcd, RT)
-        # T_inv = np.linalg.inv(RT)
-        # print(f"T_inv: {T_inv}")
+        # 应用配准结果
+        # cloudpoint_registration.apply_RT(source_pcd, icp_RT)
+        
+        T_inv = np.linalg.inv(icp_RT)
+        print(f"T_inv: {T_inv}")
+        cloudpoint_registration.apply_RT(target_pcd, T_inv)
         
         # R = T_inv[:3, :3]
         # T = T_inv[:3, 3:].reshape(3,)
@@ -328,40 +387,40 @@ if __name__ == '__main__':
 
         # posture_send.send_posture(message)
 
-        # if o3d_visualization:
-        #     # 可视化配准后的点云
-        #     coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
-        #     cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
+        if o3d_visualization:
+            # 可视化配准后的点云
+            coordinate_frame = cloudpoint_registration.set_coordinate([0,0,0]) # 获得一个坐标轴, 原点是 [0,0,0]
+            cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame]).run()
             
-        # if visualization:
-        #     # 在深度图中可视化位姿, 因为在o3d库中, y轴朝下, 所以抓取点是负的
-        #     catch_point, catch_point_axis = cloudpoint_registration.set_coordinate_depth([0.25, -0.085, 0], intrinsic, T_inv)
-        #     for i in range(catch_point_axis.shape[0]):
-        #         depth_img_show = cv2.arrowedLine(depth_img_show, catch_point, catch_point_axis[i], 255, 1)
-        #         if i == 0:
-        #             depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        #         elif i == 1:
-        #             depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        #         else:
-        #             depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        #     catch_point, catch_point_axis = cloudpoint_registration.set_coordinate_depth([-0.25, -0.085, 0], intrinsic, T_inv)
-        #     for i in range(catch_point_axis.shape[0]):
-        #         depth_img_show = cv2.arrowedLine(depth_img_show, catch_point, catch_point_axis[i], 255, 1)
-        #         if i == 0:
-        #             depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        #         elif i == 1:
-        #             depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        #         else:
-        #             depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+        if visualization:
+            # 在深度图中可视化位姿, 因为在o3d库中, y轴朝下, 所以抓取点是负的
+            catch_point, catch_point_axis = cloudpoint_registration.set_coordinate_depth(point1, intrinsic, T_inv)
+            for i in range(catch_point_axis.shape[0]):
+                depth_img_show = cv2.arrowedLine(depth_img_show, catch_point, catch_point_axis[i], 255, 1)
+                if i == 0:
+                    depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                elif i == 1:
+                    depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                else:
+                    depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+            catch_point, catch_point_axis = cloudpoint_registration.set_coordinate_depth(point2, intrinsic, T_inv)
+            for i in range(catch_point_axis.shape[0]):
+                depth_img_show = cv2.arrowedLine(depth_img_show, catch_point, catch_point_axis[i], 255, 1)
+                if i == 0:
+                    depth_img_show = cv2.putText(depth_img_show, f"x", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                elif i == 1:
+                    depth_img_show = cv2.putText(depth_img_show, f"y", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                else:
+                    depth_img_show = cv2.putText(depth_img_show, f"z", catch_point_axis[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
             
-        #     cv2.imshow("depth", depth_img_show)
-        #     if save_pictures and time.time() - save_time_gap > 1:
-        #         save_time_gap = time.time()
-        #         cv2.imwrite("save_pictures/depth_6D_show.jpg", depth_img_show)
+            cv2.imshow("depth", depth_img_show)
+            # if save_pictures and time.time() - save_time_gap > 1:
+            #     save_time_gap = time.time()
+            #     cv2.imwrite("save_pictures/depth_6D_show.jpg", depth_img_show)
 
-        #     ch = cv2.waitKey(100) & 0xFF
-        #     if ch == 27 or ch == 81 or ch == 113:
-        #         break
+            # ch = cv2.waitKey(100) & 0xFF
+            # if ch == 27 or ch == 81 or ch == 113:
+            #     break
 
         # cv2.imshow("depth", depth_img_show)
         ch = cv2.waitKey(1) & 0xFF

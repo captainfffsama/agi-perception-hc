@@ -209,11 +209,11 @@ class CloudpointRegistration:
         # [1, 0, 0]
         # [0 cos, -sin]
         # [0 sin, cos]
-        R = np.array([
-            [1, 0, 0], 
-            [0, 0.927, 0.3746], 
-            [0, -0.3746, 0.927]
-            ])
+        # R = np.array([
+        #     [1, 0, 0], 
+        #     [0, 0.927, 0.3746], 
+        #     [0, -0.3746, 0.927]
+        #     ])
 
         # y Pitch
         # [cos, 0, sin]
@@ -225,14 +225,14 @@ class CloudpointRegistration:
         # [sin, cos, 0]
         # [0, 0, 1]
 
-        # 确保是正交矩阵
-        U, S, Vh = np.linalg.svd(R)
-        R = np.dot(U, Vh)
+        # # 确保是正交矩阵
+        # U, S, Vh = np.linalg.svd(R)
+        # R = np.dot(U, Vh)
         
         # 创建变换矩阵
         transform = np.identity(4)
-        transform[0:3, 0:3] = R
-        transform[0:3, 3] = target_center - np.dot(R, source_center)
+        # transform[0:3, 0:3] = R
+        transform[0:3, 3] = target_center - source_center
         
         return transform
 
@@ -244,31 +244,32 @@ class CloudpointRegistration:
         )
         # 设置坐标轴颜色：X轴红色，Y轴绿色，Z轴蓝色
         # 获取坐标轴的顶点和面
-        # vertices = np.asarray(coordinate_frame.vertices)
-        # triangles = np.asarray(coordinate_frame.triangles)
-        # # 创建新的顶点颜色数组
-        # vertex_colors = np.zeros((len(vertices), 3))
-        # # 根据顶点位置设置颜色
-        # for i, vertex in enumerate(vertices):
-        #     # 检查顶点是否在X轴上（X坐标最大）
-        #     if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
-        #         vertex_colors[i] = [1, 0, 0]  # 红色
-        #     # 检查顶点是否在Y轴上（Y坐标最大）
-        #     elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
-        #         vertex_colors[i] = [0, 1, 0]  # 绿色
-        #     # 检查顶点是否在Z轴上（Z坐标最大）
-        #     elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
-        #         vertex_colors[i] = [0, 0, 1]  # 蓝色
-        #     else:
-        #         # 对于原点或连接点，设置为白色
-        #         vertex_colors[i] = [1, 1, 1]
-        # coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
+        vertices = np.asarray(coordinate_frame.vertices)
+        triangles = np.asarray(coordinate_frame.triangles)
+        # 创建新的顶点颜色数组
+        vertex_colors = np.zeros((len(vertices), 3))
+        # 根据顶点位置设置颜色
+        for i, vertex in enumerate(vertices):
+            # 检查顶点是否在X轴上（X坐标最大）
+            if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
+                vertex_colors[i] = [1, 0, 0]  # 红色
+            # 检查顶点是否在Y轴上（Y坐标最大）
+            elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
+                vertex_colors[i] = [0, 1, 0]  # 绿色
+            # 检查顶点是否在Z轴上（Z坐标最大）
+            elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
+                vertex_colors[i] = [0, 0, 1]  # 蓝色
+            else:
+                # 对于原点或连接点，设置为白色
+                vertex_colors[i] = [1, 1, 1]
+        coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
 
         return coordinate_frame
 
     def set_coordinate_depth(self, origin, intrinsic, T_inv):
         # 特殊点 - 抓取点
-        origin = np.array(origin)
+        if isinstance(origin, list):
+            origin = np.array(origin)
         special_points = []
         # point = np.array([-0.25, 0.085, 0])
         # special_points.append(point)

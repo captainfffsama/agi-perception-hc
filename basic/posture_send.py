@@ -95,12 +95,12 @@ class PostureSend:
             print("程序退出")
 
     def get_target_id(self):
-        data_back = 1
+        data_back = 0
         try:
             retrieved_data = self.r.get('targetid')
             data_back = json.loads(retrieved_data)
         except: 
-            data_back = 1
+            data_back = 0
         return data_back
 
     def get_base_rt(self):
@@ -118,17 +118,18 @@ class PostureSend:
         RT_3x4 = np.hstack((R_mat, t_vec))  # 3x4
         RT_base_to_real = np.vstack((RT_3x4, np.array([[0, 0, 0, 1]])))  # 4x4
 
-        return RT_base_to_real
+        return RT_base_to_real, x, y, angle
 
     def get_lift_angle(self):
-        lift, angle = 0, 0
+        lift, angle, head_angle = 0, 0, 0
         try:
-            retrieved_data = self.r.get('agvState')
-            lift = json.loads(retrieved_data)["lift"]
-            angle = json.loads(retrieved_data)["angle"]
+            retrieved_data = self.r.get('actionCmd')
+            lift = - json.loads(retrieved_data)["liftHeight"]
+            angle = json.loads(retrieved_data)["waistAngle"]
+            head_angle = json.loads(retrieved_data)["pitchAngle"]
         except: 
-            lift, angle = 0, 0
-        return lift, angle
+            lift, angle, head_angle = 0, 0, 0
+        return lift, angle, head_angle
 
 if __name__ == "__main__":
     queue = PostureSend()

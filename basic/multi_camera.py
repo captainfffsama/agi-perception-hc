@@ -25,9 +25,9 @@ class Cameras:
             cam_module.CameraConfig(enabled=True, type="berxel", id="192.168.2.10", other="", width=reso[0][0], height=reso[0][1]),
             cam_module.CameraConfig(enabled=True, type="berxel", id="192.168.2.11", other="", width=reso[0][0], height=reso[0][1]),
             cam_module.CameraConfig(enabled=True, type="angstrong", id="2.3", other=config_file, width=reso[1][0], height=reso[1][1]),
-            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.1", other=config_file, width=reso[1][0], height=reso[1][1]),
-            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.4", other=config_file, width=reso[1][0], height=reso[1][1]),
-            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.3", other=config_file, width=reso[1][0], height=reso[1][1])
+            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.1", other=config_file, width=reso[1][0], height=reso[1][1]),
+            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.4", other=config_file, width=reso[1][0], height=reso[1][1]),
+            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.3", other=config_file, width=reso[1][0], height=reso[1][1])
         ]
         self.rgb_intrinsics = {}
         self.tof_intrinsics = {}

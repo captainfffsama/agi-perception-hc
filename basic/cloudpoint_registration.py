@@ -12,7 +12,7 @@ class CloudpointRegistration:
         pcd.transform(RT)
         # 点云是浅拷贝, 所以source_pcd不需要被return
         
-    def registration(self, source_pcd, target_pcd):
+    def registration(self, source_pcd, target_pcd, init_transform):
         # 两个点云最好经过降采样预处理
         source_pcd = self.preprocess(source_pcd)
         target_pcd = self.preprocess(target_pcd)
@@ -25,8 +25,8 @@ class CloudpointRegistration:
             target_pcd.estimate_normals(
                 o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
         
-        # 计算基于PCA的初始对齐
-        init_transform = self.compute_initial_alignment(source_pcd, target_pcd)
+        # # 计算基于PCA的初始对齐
+        # init_transform = self.compute_initial_alignment(source_pcd, target_pcd)
 
         # 多阶段ICP配准
         # 1. 点到点ICP（粗略配准）
@@ -71,7 +71,7 @@ class CloudpointRegistration:
         return pcd_down
     
     # @classmethod
-    def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=640, top=0, size=5):
+    def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=0, top=50, size=5):
         # pcds 是一个列表, 列表中每个元素是一个PointCloud对象, 或是单独一个PointCloud对象
         # show_pcd之后必须跟上.run(), 如 show_pcd(pcds).run(), 不然不会显示
 
@@ -271,17 +271,11 @@ class CloudpointRegistration:
         if isinstance(origin, list):
             origin = np.array(origin)
         special_points = []
-        # point = np.array([-0.25, 0.085, 0])
-        # special_points.append(point)
-        # point = np.array([0.25, 0.085, 0])
-        # special_points.append(point)
-        # point = np.array([-0.25, -0.085, 0])
-        # special_points.append(point)
         point = origin
         special_points.append(point)
         point = origin + np.array([0.2, 0, 0]) # x轴
         special_points.append(point)
-        point = origin + np.array([0, -0.2, 0]) # y轴
+        point = origin + np.array([0, 0.2, 0]) # y轴
         special_points.append(point)
         point = origin + np.array([0, 0, 0.2]) # z轴
         special_points.append(point)
@@ -314,7 +308,7 @@ class CloudpointRegistration:
     
     def xy_to_uvz(self, point, intrinsic, depth_img):
         # 把深度图转换为点云
-        z = depth_img[point[0], point[1]]
+        z = depth_img[point[1], point[0]]
         x = (point[0] - intrinsic['cx']) * z / intrinsic['fx']
         y = (point[1] - intrinsic['cy']) * z / intrinsic['fy']
         return x, y, z
@@ -339,6 +333,8 @@ class CloudpointRegistration:
         # 如果输入是Open3D的PointCloud对象，转换为numpy数组
         if isinstance(points, o3d.geometry.PointCloud):
             points = np.asarray(points.points)
+        if isinstance(points, list):
+            points = np.array(points)
         if len(points.shape) == 1:
             points = points.reshape(1, -1)
         # 添加齐次坐标
@@ -374,7 +370,7 @@ class CloudpointRegistration:
         v = (y * intrinsic['fy'] / z) + intrinsic['cy']
         
         # 组合深度和像素坐标
-        depth_coords = np.column_stack((z, u, v))
+        depth_coords = np.column_stack((u.astype(np.int32), v.astype(np.int32)))
         
         return depth_coords
 

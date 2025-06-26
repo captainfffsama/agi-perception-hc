@@ -19,12 +19,12 @@ if __name__ == '__main__':
     time_index = int(datetime.datetime.now().strftime("%Y%m%d%H%M%S"))
     print('berxel depth camera test')
     # detector = Detector(families='tag16h5')
-    target_pcd_ = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
-    R = np.array([
-            [1, 0, 0], 
-            [0, 0, -1], 
-            [0, 1, 0]
-            ])
+    # target_pcd_ = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
+    # R = np.array([
+    #         [1, 0, 0], 
+    #         [0, 0, -1], 
+    #         [0, 1, 0]
+    #         ])
     # transform_RT = np.identity(4)
     # transform_RT[0:3, 0:3] = R
     # target_pcd_.transform(transform_RT)
@@ -72,8 +72,20 @@ if __name__ == '__main__':
     RT_board_object[:3, 3] = t_bo
 
     # root_dir = "C:/Users/Admin/Downloads/6.13/6.13/Images/record"
-    root_dir = "D:/workspace/datasets/zips/6.17/26.5cm/class1/Images/record"
-    cls_label = 0
+    root_dir = "D:/workspace/datasets/zips/6.13/6.13/Images/record/class6/"
+    if 'class1' in root_dir:
+        cls_label = 0
+    if 'class2' in root_dir:
+        cls_label = 1
+    if 'class3' in root_dir:
+        cls_label = 2
+    if 'class4' in root_dir:
+        cls_label = 3
+    if 'class5' in root_dir:
+        cls_label = 4
+    if 'class6' in root_dir:
+        cls_label = 5
+
     images_path = []
     depths_path = []
     irs_path = []
@@ -125,8 +137,8 @@ if __name__ == '__main__':
         batchScores = batchScores[max_score_index]
         batchLabels = batchLabels[max_score_index]
 
-        if batchBoxes[0] <= 5 or batchBoxes[2] >= 475:
-            print("太靠近边缘! ", image_path)
+        if batchBoxes[0] <= 5 or batchBoxes[2] >= 635:
+            print("太靠近边缘! ", image_path, batchBoxes)
             os.remove(image_path)
             os.remove(depth_path)
             os.remove(ir_path)
@@ -139,13 +151,21 @@ if __name__ == '__main__':
         mask = batchMasks.astype(np.uint8) * 255
         cv2.imshow('mask', mask)
         _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
+        if points.shape[0] < 500:
+            print("几乎没什么点云数据! ", points.shape)
+            os.remove(image_path)
+            os.remove(depth_path)
+            os.remove(ir_path)
+            try:
+                os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
+            except:
+                pass
+            continue
         np.savez(Path(image_path).parent / Path(image_path).name.replace('color', 'point').replace('.png', '.npz'), xyz=points, cls=cls_label)
         cv2.imwrite(Path(image_path).parent / Path(image_path).name.replace('color', 'mask'), mask)
 
         # depth_img[mask == 0] = 0
         # img[mask == 0] = 0
-        
-        
         
         if cv2.waitKey(1) == ord('q'):
             break
@@ -456,4 +476,4 @@ if __name__ == '__main__':
     cv2.destroyAllWindows()
 
     # 关闭相机
-    depthView.shoutdown()
+    # depthView.shoutdown()

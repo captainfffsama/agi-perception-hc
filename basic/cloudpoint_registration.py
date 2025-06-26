@@ -12,7 +12,7 @@ class CloudpointRegistration:
         pcd.transform(RT)
         # 点云是浅拷贝, 所以source_pcd不需要被return
         
-    def registration(self, source_pcd, target_pcd):
+    def registration(self, source_pcd, target_pcd, init_transform):
         # 两个点云最好经过降采样预处理
         source_pcd = self.preprocess(source_pcd)
         target_pcd = self.preprocess(target_pcd)
@@ -25,8 +25,8 @@ class CloudpointRegistration:
             target_pcd.estimate_normals(
                 o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
         
-        # 计算基于PCA的初始对齐
-        init_transform = self.compute_initial_alignment(source_pcd, target_pcd)
+        # # 计算基于PCA的初始对齐
+        # init_transform = self.compute_initial_alignment(source_pcd, target_pcd)
 
         # 多阶段ICP配准
         # 1. 点到点ICP（粗略配准）
@@ -71,7 +71,7 @@ class CloudpointRegistration:
         return pcd_down
     
     # @classmethod
-    def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=640, top=0, size=5):
+    def show_pcd(self, pcds, window_name="Point Cloud", width=640, height=480, left=0, top=50, size=5):
         # pcds 是一个列表, 列表中每个元素是一个PointCloud对象, 或是单独一个PointCloud对象
         # show_pcd之后必须跟上.run(), 如 show_pcd(pcds).run(), 不然不会显示
 
@@ -209,11 +209,11 @@ class CloudpointRegistration:
         # [1, 0, 0]
         # [0 cos, -sin]
         # [0 sin, cos]
-        R = np.array([
-            [1, 0, 0], 
-            [0, 0.927, 0.3746], 
-            [0, -0.3746, 0.927]
-            ])
+        # R = np.array([
+        #     [1, 0, 0], 
+        #     [0, 0.927, 0.3746], 
+        #     [0, -0.3746, 0.927]
+        #     ])
 
         # y Pitch
         # [cos, 0, sin]
@@ -225,14 +225,14 @@ class CloudpointRegistration:
         # [sin, cos, 0]
         # [0, 0, 1]
 
-        # 确保是正交矩阵
-        U, S, Vh = np.linalg.svd(R)
-        R = np.dot(U, Vh)
+        # # 确保是正交矩阵
+        # U, S, Vh = np.linalg.svd(R)
+        # R = np.dot(U, Vh)
         
         # 创建变换矩阵
         transform = np.identity(4)
-        transform[0:3, 0:3] = R
-        transform[0:3, 3] = target_center - np.dot(R, source_center)
+        # transform[0:3, 0:3] = R
+        transform[0:3, 3] = target_center - source_center
         
         return transform
 
@@ -244,43 +244,38 @@ class CloudpointRegistration:
         )
         # 设置坐标轴颜色：X轴红色，Y轴绿色，Z轴蓝色
         # 获取坐标轴的顶点和面
-        # vertices = np.asarray(coordinate_frame.vertices)
-        # triangles = np.asarray(coordinate_frame.triangles)
-        # # 创建新的顶点颜色数组
-        # vertex_colors = np.zeros((len(vertices), 3))
-        # # 根据顶点位置设置颜色
-        # for i, vertex in enumerate(vertices):
-        #     # 检查顶点是否在X轴上（X坐标最大）
-        #     if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
-        #         vertex_colors[i] = [1, 0, 0]  # 红色
-        #     # 检查顶点是否在Y轴上（Y坐标最大）
-        #     elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
-        #         vertex_colors[i] = [0, 1, 0]  # 绿色
-        #     # 检查顶点是否在Z轴上（Z坐标最大）
-        #     elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
-        #         vertex_colors[i] = [0, 0, 1]  # 蓝色
-        #     else:
-        #         # 对于原点或连接点，设置为白色
-        #         vertex_colors[i] = [1, 1, 1]
-        # coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
+        vertices = np.asarray(coordinate_frame.vertices)
+        triangles = np.asarray(coordinate_frame.triangles)
+        # 创建新的顶点颜色数组
+        vertex_colors = np.zeros((len(vertices), 3))
+        # 根据顶点位置设置颜色
+        for i, vertex in enumerate(vertices):
+            # 检查顶点是否在X轴上（X坐标最大）
+            if abs(vertex[0]) > abs(vertex[1]) and abs(vertex[0]) > abs(vertex[2]):
+                vertex_colors[i] = [1, 0, 0]  # 红色
+            # 检查顶点是否在Y轴上（Y坐标最大）
+            elif abs(vertex[1]) > abs(vertex[0]) and abs(vertex[1]) > abs(vertex[2]):
+                vertex_colors[i] = [0, 1, 0]  # 绿色
+            # 检查顶点是否在Z轴上（Z坐标最大）
+            elif abs(vertex[2]) > abs(vertex[0]) and abs(vertex[2]) > abs(vertex[1]):
+                vertex_colors[i] = [0, 0, 1]  # 蓝色
+            else:
+                # 对于原点或连接点，设置为白色
+                vertex_colors[i] = [1, 1, 1]
+        coordinate_frame.vertex_colors = o3d.utility.Vector3dVector(vertex_colors)
 
         return coordinate_frame
 
     def set_coordinate_depth(self, origin, intrinsic, T_inv):
         # 特殊点 - 抓取点
-        origin = np.array(origin)
+        if isinstance(origin, list):
+            origin = np.array(origin)
         special_points = []
-        # point = np.array([-0.25, 0.085, 0])
-        # special_points.append(point)
-        # point = np.array([0.25, 0.085, 0])
-        # special_points.append(point)
-        # point = np.array([-0.25, -0.085, 0])
-        # special_points.append(point)
         point = origin
         special_points.append(point)
         point = origin + np.array([0.2, 0, 0]) # x轴
         special_points.append(point)
-        point = origin + np.array([0, -0.2, 0]) # y轴
+        point = origin + np.array([0, 0.2, 0]) # y轴
         special_points.append(point)
         point = origin + np.array([0, 0, 0.2]) # z轴
         special_points.append(point)
@@ -310,6 +305,13 @@ class CloudpointRegistration:
         if need_points:
             return source_pcd, points
         return source_pcd
+    
+    def xy_to_uvz(self, point, intrinsic, depth_img):
+        # 把深度图转换为点云
+        z = depth_img[point[1], point[0]]
+        x = (point[0] - intrinsic['cx']) * z / intrinsic['fx']
+        y = (point[1] - intrinsic['cy']) * z / intrinsic['fy']
+        return x, y, z
 
     def get_cloud_points_center(self, points):
         x = points[:, 0].mean()
@@ -331,6 +333,8 @@ class CloudpointRegistration:
         # 如果输入是Open3D的PointCloud对象，转换为numpy数组
         if isinstance(points, o3d.geometry.PointCloud):
             points = np.asarray(points.points)
+        if isinstance(points, list):
+            points = np.array(points)
         if len(points.shape) == 1:
             points = points.reshape(1, -1)
         # 添加齐次坐标
@@ -366,7 +370,7 @@ class CloudpointRegistration:
         v = (y * intrinsic['fy'] / z) + intrinsic['cy']
         
         # 组合深度和像素坐标
-        depth_coords = np.column_stack((z, u, v))
+        depth_coords = np.column_stack((u.astype(np.int32), v.astype(np.int32)))
         
         return depth_coords
 

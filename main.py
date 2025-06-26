@@ -237,8 +237,8 @@ if __name__ == '__main__':
 
         timer.start("seg result process")
         for i in range(len(batchBoxes)):
-            seg_session.visualize(imgs[i], batchBoxes[i], batchScores[i], batchMasks[i], batchLabels[i], True, index=i)
-            # 只保留第0类, 料箱
+            seg_session.visualize(imgs[i], batchBoxes[i], batchScores[i], batchMasks[i], batchLabels[i], True, True, index=i)
+            # 只保留第0类
             if len(batchBoxes[i]) == 0:
                 continue
             batchMasks[i] = batchMasks[i][batchLabels[i] == 0]

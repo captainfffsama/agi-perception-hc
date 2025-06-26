@@ -10,6 +10,7 @@ from scipy.spatial.transform import Rotation
 class PostureSend:
     def __init__(self, max_size=1):
         self.r = redis.Redis(host='localhost', port=6379)
+        # self.r = redis.Redis(host='192.168.158.94', port=6379, password='123456')
         self.queue_key = 'thread_safe_queue'
         self.max_size = max_size
 
@@ -97,8 +98,13 @@ class PostureSend:
     def get_target_id(self):
         data_back = 0
         try:
-            retrieved_data = self.r.get('targetid')
-            data_back = json.loads(retrieved_data)
+            value = self.get(key)
+            if value is not None:
+                data_back = value['boxId']
+                self.delete(key)
+                print(f"取出的值是：{value.decode()}")
+            else:
+                print("键不存在")
         except: 
             data_back = 0
         return data_back

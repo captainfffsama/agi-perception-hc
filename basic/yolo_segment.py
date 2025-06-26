@@ -5,7 +5,7 @@ import numpy as np
 import onnxruntime
 from typing import List, Tuple, Union
 import time
-
+from basic.cost_time import *
 import torch
 import torchvision.ops.boxes as box_ops
 
@@ -25,6 +25,7 @@ class YoloArgs:
 
 class YOLO_Segment:
     def __init__(self, Controller=None):
+        self.timer = TimerManager()
         print("这是YOLO_Segment模块")
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
@@ -112,22 +113,35 @@ class YOLO_Segment:
             (Union[List[np.ndarray], List[np.ndarray], 
             List[np.ndarray], List[np.ndarray]]): 返回预测的boxes, scores, masks, labels
         """
+        # 判空
+        if image is None or len(image) == 0:
+            return [[]], [[]], [[]], [[]]
+        
         # 预处理
         input_data, ori_size, ratios = [], [], []
+        none_idx = []
         if isinstance(image, list):
-            for im in image:
+            for idx, im in enumerate(image):
+                if im is None or im.shape[0] == 0:
+                    none_idx.append(idx)
+                    continue
                 ori_h, ori_w = im.shape[:2]
                 input_im, ratio = self.preprocess(im, YoloArgs.input_shape)
                 input_data.append(input_im)
                 ori_size.append((ori_w, ori_h))
                 ratios.append(ratio)
         else:
+            if image.shape[0] == 0:
+                return [[]], [[]], [[]], [[]]
             ori_h, ori_w = image.shape[:2]
             input_im, ratio = self.preprocess(image, YoloArgs.input_shape)
             input_data.append(input_im)
             ori_size.append((ori_w, ori_h))
             ratios.append(ratio)
-
+        
+        if len(input_data) == 0:
+            return [[]], [[]], [[]], [[]]
+        
         # 推理
         input_data = np.concatenate(input_data, axis=0)
         if self.win_platform:
@@ -139,6 +153,13 @@ class YOLO_Segment:
         
         # 后处理
         batchBoxes, batchScores, batchMasks, batchLabels = self.post_process(outputs, ori_size, ratios)
+
+        # 将None位置的结果设置为空
+        for idx in none_idx:
+            batchBoxes.insert(idx, [])
+            batchScores.insert(idx, [])
+            batchMasks.insert(idx, [])
+            batchLabels.insert(idx, [])
         return batchBoxes, batchScores, batchMasks, batchLabels
 
     def numpy_nms(self, 
@@ -268,8 +289,9 @@ class YOLO_Segment:
         # 2. 按分数降序排序, 因为导出时使用topk已经完成排序，所以这里可以直接省略
         
         # 3. 执行类别无关NMS
+        self.timer.start("torch nms")
         keep = box_ops.nms(boxes, scores, iou_threshold)
-        
+        self.timer.stop("torch nms")
         # 4. 限制最大检测数量
         keep = keep[:max_keep]
         return boxes[keep], scores[keep], masks[keep], labels[keep]
@@ -293,6 +315,7 @@ class YOLO_Segment:
         c = np.arange(h, dtype=x1.dtype)[None, :, None]
         masks = masks * ((r >= x1) * (r < x2) * (c >= y1) * (c < y2))
         return masks
+
 
     def post_process(self, 
                      outputs: Union[List[np.ndarray], List[torch.Tensor]], 
@@ -332,6 +355,7 @@ class YOLO_Segment:
         allBoxes[:, :, [0, 2]] /= ratios_[:,None,None]
         allBoxes[:, :, [1, 3]] /= ratios_[:,None,None]
 
+        
         for boxes, scores, labels, mcs, proto, ori_sz, ratio in zip(allBoxes, allScores, allLabels, allMcs, allProtos, ori_size, ratios):
             if isinstance(boxes, np.ndarray):
                 boxes, scores, mcs, labels = self.numpy_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
@@ -339,7 +363,9 @@ class YOLO_Segment:
                     masks = np.einsum("ec, chw-> ehw", mcs, proto)
                     masks = 1 / (1 + np.exp(-masks)) # sigmoid()
             else:
+                self.timer.start("yolo seg nms")
                 boxes, scores, mcs, labels = self.torch_nms(boxes, scores, mcs, labels, YoloArgs.iou_threshold, YoloArgs.score_threshold)
+                self.timer.stop("yolo seg nms")
                 if len(boxes) > 0:
                     masks = torch.einsum("ec, chw-> ehw", mcs, proto).sigmoid()
 
@@ -371,6 +397,9 @@ class YOLO_Segment:
             batchScores.append(scores)
             batchLabels.append(labels)
             batchMasks.append(crop_masks)
+        
+        
+        # self.timer.summary()
         return batchBoxes, batchScores, batchMasks, batchLabels
     
     def visualize(self, 
@@ -379,22 +408,25 @@ class YOLO_Segment:
                   scores: np.ndarray, 
                   masks: np.ndarray, 
                   labels: np.ndarray, 
-                  vis=False,
-                  index=0):
+                  vis: bool=False,
+                  cvtrgb: bool=False,
+                  index: int=0):
         """
         可视化
 
         Args:
-            image (np.ndarray): onnxruntime或tensorRT的结果
-            ori_size (List[Tuple[int]]): 图像的原始尺寸,顺序为(w,h)
-            unpad_size (List[Tuple[int]]): 图像缩放后pad前的尺寸,顺序为(w,h)
+            image (np.ndarray): 原始图像
+            boxes (np.ndarray): 预测框坐标结果
+            scores (np.ndarray): 预测框分数结果
+            masks (np.ndarray): 预测掩码结果
+            labels (np.ndarray): 预测类别结果
+            vis (bool): 是否展示可视化窗口
+            cvtrgb (bool): 可视化时是否交换rgb通道
+            index (int): 可视化时窗口索引
 
         Returns:
-            (Union[List[np.ndarray], List[np.ndarray], 
-            List[np.ndarray], List[np.ndarray]]): 返回预测的boxes, scores, masks, labels
+            input_image_vis (np.ndarray): 可视化图像
         """
-        if not vis:
-            return None
         input_image_vis = image.copy()
         for box, mask in zip(boxes, masks):
             x1, y1, x2, y2 = box
@@ -402,10 +434,10 @@ class YOLO_Segment:
             input_image_vis[mask > 0] = input_image_vis[mask > 0] * 0.5 + np.array([[[0, 128, 255]]]) * 0.5
          
         if vis:
-            input_image_vis = cv2.cvtColor(input_image_vis, cv2.COLOR_RGB2BGR)
+            if cvtrgb:
+                input_image_vis = cv2.cvtColor(input_image_vis, cv2.COLOR_RGB2BGR)
             cv2.imshow(f"results_{index}",input_image_vis)   
             cv2.waitKey(1)
-            # cv2.destroyAllWindows()
 
         return input_image_vis
 
@@ -417,13 +449,16 @@ if __name__ == "__main__":
     cv2.imshow("image", image)
 
     model = YOLO_Segment()
-    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, image, image, image, image])
+    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, None, image, image, image])
     if len(batchBoxes[0]) == 0:
         print("No object were detected!")
-    model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True)
+    model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True, cvtrgb=False)
 
     # 清理trt缓存, 否则程序退出会报错
     if hasattr(model, 'trt_engine'):
         del model.trt_engine
     
     cv2.waitKey(0)
+
+
+    

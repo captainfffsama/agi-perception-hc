@@ -9,20 +9,18 @@ from scipy.spatial.transform import Rotation
 
 class PostureSend:
     def __init__(self, max_size=1):
-        self.r = redis.Redis(host='localhost', port=6379)
-        # self.r = redis.Redis(host='192.168.158.94', port=6379, password='123456')
+        # self.r = redis.Redis(host='localhost', port=6379)
+        self.r = redis.Redis(host='192.168.0.3', port=6379, password='123456')
+        # self.r = redis.Redis(host='192.168.1.104', port=6379, password='123456')
         self.queue_key = 'thread_safe_queue'
         self.max_size = max_size
 
     def send_posture(self, data):
         try:
+            data = json.dumps(data)
             # 使用事务确保原子性
             pipe = self.r.pipeline()
-            # 发送
-            arr_pickle = json.dumps(data)
-            # # 接收
-            # arr_recv = pickle.loads(r.get('my_array'))
-            pipe.lpush(self.queue_key, arr_pickle)
+            pipe.lpush(self.queue_key, data)
             pipe.llen(self.queue_key)
             _, queue_length = pipe.execute()
             
@@ -97,26 +95,24 @@ class PostureSend:
 
     def get_target_id(self):
         data_back = 0
-        try:
-            value = self.get(key)
-            if value is not None:
-                data_back = value['boxId']
-                self.delete(key)
-                print(f"取出的值是：{value.decode()}")
-            else:
-                print("键不存在")
-        except: 
-            data_back = 0
+        value = self.r.get("select_box")
+        if value is not None:
+            value = value.decode()
+            value = json.loads(value)
+            data_back = value['boxId']
+            print(f"取出的值是：{data_back}")
+        else:
+            print("键不存在")
         return data_back
 
     def get_base_rt(self):
-        x, y, angle = 0, 0, 0
+        x, y, angle = 0, 0, 45
         try:
             retrieved_data = self.r.get('agvState')
             data_back = json.loads(retrieved_data)["position"]
             x, y, angle = data_back['x'], data_back['y'], data_back['angle'] * (180 / np.pi)
         except: 
-            x, y, angle = 0, 0, 0
+            x, y, angle = 0, 0, 45
         
         rot = Rotation.from_euler('xyz', (0, 0, angle), degrees=True)
         R_mat = rot.as_matrix()
@@ -129,10 +125,10 @@ class PostureSend:
     def get_lift_angle(self):
         lift, angle, head_angle = 0, 0, 0
         try:
-            retrieved_data = self.r.get('actionCmd')
-            lift = - json.loads(retrieved_data)["liftHeight"]
-            angle = json.loads(retrieved_data)["waistAngle"]
-            head_angle = json.loads(retrieved_data)["pitchAngle"]
+            retrieved_data = self.r.get('actionStatus')
+            lift = - json.loads(retrieved_data)["LiftHeight"] / 10000
+            angle = json.loads(retrieved_data)["waistAngle"] / 100
+            head_angle = json.loads(retrieved_data)["PitchAngle"] / 100
         except: 
             lift, angle, head_angle = 0, 0, 0
         return lift, angle, head_angle

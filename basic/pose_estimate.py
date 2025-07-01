@@ -27,7 +27,7 @@ class Pose_Estimation:
         # print("这是Pose Estimate模块")
 
         resources_dir = os.path.join(os.path.dirname(os.path.dirname(__file__)), "resources")
-        onnx_path = os.path.join(resources_dir, "model/pose_0625.onnx")
+        onnx_path = os.path.join(resources_dir, "model/pose.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
         self.win_platform = platform.system().lower() == "windows"

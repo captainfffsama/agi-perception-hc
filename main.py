@@ -69,30 +69,10 @@ if __name__ == '__main__':
 
     coordinate_frame = cloudpoint_registration.set_coordinate(np.array([0,0,0])) # 获得一个坐标轴, 原点是 [0,0,0]
     # 载入模板点云
-    target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface.ply")
-    # 模板先绕x轴90, 再绕z轴-90
-    transform = np.identity(4)
-    pre_RT = np.array([
-            [0,  0, -1], 
-            [-1, 0,  0], 
-            [0,  1,  0]
-            ])
-    transform[0:3, 0:3] = pre_RT
-    # target_pcd.transform(transform) # 合并到下面了
-    # cloudpoint_registration.show_pcd([target_pcd, coordinate_frame]).run()
-    # 绕 X 轴旋转 180°
-    flip_transform = np.array([
-        [1,  0,  0,  0],
-        [0, -1,  0,  0],
-        [0,  0, -1,  0],
-        [0,  0,  0,  1]
-    ])
-    # target_pcd.transform(flip_transform)
-    target_pcd.transform(flip_transform @ transform)
-    # cloudpoint_registration.show_pcd([target_pcd, coordinate_frame]).run()
+    target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface_tag.ply")
 
     # 人为规定的抓取点, 左右
-    point1 = np.array([0.25, -0.085, 0]).reshape(3,)
+    point1 = np.array([0, 0.25, 0.085]).reshape(3,)
     special_points = []
     point = point1
     special_points.append(point)
@@ -102,9 +82,8 @@ if __name__ == '__main__':
     special_points.append(point)
     point = point1 + np.array([0, 0, 0.2]) # z轴
     special_points.append(point)
-    pointleft = cloudpoint_registration.transform_to_base(special_points, flip_transform@transform) # 抓取点一样也有先变换到准备坐标系（tag的坐标系）
-    
-    point2 = np.array([-0.25, -0.085, 0]).reshape(3,)
+    pointleft = np.array(special_points)
+    point2 = np.array([0, -0.25, 0.085]).reshape(3,)
     special_points = []
     point = point2
     special_points.append(point)
@@ -114,7 +93,7 @@ if __name__ == '__main__':
     special_points.append(point)
     point = point2 + np.array([0, 0, 0.2]) # z轴
     special_points.append(point)
-    pointright = cloudpoint_registration.transform_to_base(special_points, flip_transform@transform)
+    pointright = np.array(special_points)
 
     cameras_init_success = 0
     if system_info != "windows":
@@ -130,8 +109,8 @@ if __name__ == '__main__':
         # 获取相机内参
         intrinsic_dict = cameras.get_intrinsics()
     if system_info == "windows" or not cameras_init_success: # 初始化错误, 用假数据
-        image = cv2.imread("resources/picture/color_000052.png")
-        depth = cv2.imread("resources/picture/depth_000052.png", -1)
+        image = cv2.imread("resources/picture/color.png")
+        depth = cv2.imread("resources/picture/depth.png", -1)
         fx = 389.1874084472656
         fy = 389.1874084472656
         cx = 318.0937805175781
@@ -277,6 +256,9 @@ if __name__ == '__main__':
                 CropDepths.append(crop_depth)
                 # 用于位姿估计模型
                 source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
+                if cloud_point_orign.shape[0] < 100:
+                    continue
+                source_pcd = source_pcd.voxel_down_sample(0.05)
                 cloud_point = pose_session.preprocess(cloud_point_orign) # 统一处理成500个点(模型输入)
 
                 # 每个箱子的中心的(粗略估计)
@@ -370,12 +352,12 @@ if __name__ == '__main__':
                 real_locs_dict.pop(ridx)
         timer.stop("track")
 
-        # most_close = 100
-        # target_box_id = 0
-        # for idx, sample in real_locs_dict.items():
-        #     if most_close > np.linalg.norm(sample['xyz_to_vehicle']):
-        #         most_close = np.linalg.norm(sample['xyz_to_vehicle'])
-        #         target_box_id = sample['camera_id']
+        most_close = 100
+        target_box_id = 0
+        for idx, sample in real_locs_dict.items():
+            if most_close > np.linalg.norm(sample['xyz_to_vehicle']):
+                most_close = np.linalg.norm(sample['xyz_to_vehicle'])
+                target_box_id = sample['camera_id']
                                            
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
         # 需要具体判断位姿的那个目标box, 暂定一个目标
@@ -419,11 +401,10 @@ if __name__ == '__main__':
             real_locs_dict[target_box_id]['RT_box_to_camera'] = RT.tolist()
             batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth'])
             real_locs_dict[target_box_id]['category'] = batchLabels[0]
-            real_locs_dict[target_box_id]['RT_box_to_map'] = (real_locs_dict[target_box_id]['RT_camera_to_map'] @  RT).tolist()
-            real_locs_dict[target_box_id]['RT_box_to_vehicle'] = (real_locs_dict[target_box_id]['RT_camera_to_vehicle'] @  RT).tolist()
-            real_locs_dict[target_box_id]['RT_box_to_camera_axis'] = (transform.T @ flip_transform.T @ RT).tolist()
+            # real_locs_dict[target_box_id]['RT_box_to_map'] = (real_locs_dict[target_box_id]['RT_camera_to_map'] @  RT).tolist()
+            # real_locs_dict[target_box_id]['RT_box_to_vehicle'] = (real_locs_dict[target_box_id]['RT_camera_to_vehicle'] @  RT).tolist()
         
-        if target_box_id >= 0 and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id]['camera_id'] in [0, 1]:
+        # if target_box_id >= 0 and target_box_id in real_locs_dict.keys() and real_locs_dict[target_box_id]['camera_id'] in [0, 1]:
 
             if system_info == "windows": # depth_img_show上画了东西会导致深度图转换点云异常， 必须复制
                 depth_img_show = copy.deepcopy(depths_dict[real_locs_dict[target_box_id]['camera_id']])
@@ -448,12 +429,12 @@ if __name__ == '__main__':
             print(f"Fitness: {Fitness}, RMSE: {RMSE}")
             T_inv = np.linalg.inv(icp_RT)
 
+            real_locs_dict[target_box_id]['RT_box_to_camera'] = T_inv.tolist()
             real_locs_dict[target_box_id]['RT_box_to_map'] = (real_locs_dict[target_box_id]['RT_camera_to_map'] @  T_inv).tolist()
             real_locs_dict[target_box_id]['RT_box_to_vehicle'] = (real_locs_dict[target_box_id]['RT_camera_to_vehicle'] @  T_inv).tolist()
-            real_locs_dict[target_box_id]['RT_box_to_camera_axis'] = (transform.T @ flip_transform.T @ T_inv).tolist()
 
-            euler_label = Rotation.from_matrix(icp_RT[:3, :3]).as_euler('zyx', degrees=True)
-            print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
+            # euler_label = Rotation.from_matrix(icp_RT[:3, :3]).as_euler('zyx', degrees=True)
+            # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
             euler_label = Rotation.from_matrix(T_inv[:3, :3]).as_euler('zyx', degrees=True)
             print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
             

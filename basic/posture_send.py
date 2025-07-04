@@ -5,13 +5,15 @@ import time
 import random
 import json
 import numpy as np
+import platform
 from scipy.spatial.transform import Rotation
 
 class PostureSend:
     def __init__(self, max_size=1):
-        # self.r = redis.Redis(host='localhost', port=6379)
-        self.r = redis.Redis(host='192.168.0.3', port=6379, password='123456')
-        # self.r = redis.Redis(host='192.168.1.104', port=6379, password='123456')
+        if 'win' in platform.system().lower():
+            self.r = redis.Redis(host='localhost', port=6379)
+        else:
+            self.r = redis.Redis(host='192.168.0.3', port=6379, password='123456')
         self.queue_key = 'thread_safe_queue'
         self.max_size = max_size
 

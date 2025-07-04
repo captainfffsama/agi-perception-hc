@@ -72,7 +72,7 @@ if __name__ == '__main__':
     RT_board_object[:3, 3] = t_bo
 
     # root_dir = "C:/Users/Admin/Downloads/6.13/6.13/Images/record"
-    root_dir = "D:/workspace/datasets/zips/6.13/6.13/Images/record/class6/"
+    root_dir = r"D:\workspace\datasets\images\images"
     if 'class1' in root_dir:
         cls_label = 0
     if 'class2' in root_dir:
@@ -92,7 +92,8 @@ if __name__ == '__main__':
 
     for dirpath, dirnames, filenames in os.walk(root_dir):
         for filename in filenames:
-            if "color_" in filename and filename.endswith(".png"):
+            # if "color_" in filename and filename.endswith(".png"):
+            if filename.endswith(".png"):
                 images_path.append(os.path.join(dirpath, filename))
                 depths_path.append(os.path.join(dirpath, filename.replace("color", "depth")))
                 irs_path.append(os.path.join(dirpath, filename.replace("color", "ir")))
@@ -120,13 +121,13 @@ if __name__ == '__main__':
 
         if len(batchMasks) == 0:
             print("object error! ", image_path)
-            os.remove(image_path)
-            os.remove(depth_path)
-            os.remove(ir_path)
-            try:
-                os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
-            except:
-                pass
+            # os.remove(image_path)
+            # os.remove(depth_path)
+            # os.remove(ir_path)
+            # try:
+            #     os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
+            # except:
+            #     pass
             continue
 
         score_argmax = np.argsort(batchScores)[::-1]
@@ -137,32 +138,32 @@ if __name__ == '__main__':
         batchScores = batchScores[max_score_index]
         batchLabels = batchLabels[max_score_index]
 
-        if batchBoxes[0] <= 5 or batchBoxes[2] >= 635:
-            print("太靠近边缘! ", image_path, batchBoxes)
-            os.remove(image_path)
-            os.remove(depth_path)
-            os.remove(ir_path)
-            try:
-                os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
-            except:
-                pass
-            continue
+        # if batchBoxes[0] <= 5 or batchBoxes[2] >= 635:
+        #     print("太靠近边缘! ", image_path, batchBoxes)
+        #     os.remove(image_path)
+        #     os.remove(depth_path)
+        #     os.remove(ir_path)
+        #     try:
+        #         os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
+        #     except:
+        #         pass
+        #     continue
 
         mask = batchMasks.astype(np.uint8) * 255
-        cv2.imshow('mask', mask)
-        _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
-        if points.shape[0] < 500:
-            print("几乎没什么点云数据! ", points.shape)
-            os.remove(image_path)
-            os.remove(depth_path)
-            os.remove(ir_path)
-            try:
-                os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
-            except:
-                pass
-            continue
+        # cv2.imshow('mask', mask)
+        # _, points = cloudpoint_registration.depth_to_pointcloud(depth_img / 8000.0, intrinsic, mask, need_points=True)
+        # if points.shape[0] < 500:
+        #     print("几乎没什么点云数据! ", points.shape)
+        #     os.remove(image_path)
+        #     os.remove(depth_path)
+        #     os.remove(ir_path)
+        #     try:
+        #         os.remove(image_path.replace('color_', 'RT_').replace('.png', '.npz'))
+        #     except:
+        #         pass
+        #     continue
         np.savez(Path(image_path).parent / Path(image_path).name.replace('color', 'point').replace('.png', '.npz'), xyz=points, cls=cls_label)
-        cv2.imwrite(Path(image_path).parent / Path(image_path).name.replace('color', 'mask'), mask)
+        cv2.imwrite(Path(image_path).parent / Path(image_path).name.replace('.png', '_mask.png'), mask)
 
         # depth_img[mask == 0] = 0
         # img[mask == 0] = 0

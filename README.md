@@ -33,6 +33,27 @@
 5. 使用点云预处理
 ---
 
+# redis 存储格式
+    # {
+    # 'camera_id': i, 
+    # 'RT_camera_to_vehicle': RT_camera_to_vehicle, 
+    # 'RT_camera_to_map': RT_camera_to_map, 
+    # "RT_box_to_camera_axis": None,
+    # 'intrinsic': intrinsic, 
+    # 'box_mask_id': j, 
+    # "xyz_to_vehicle": xyz_to_vehicle, 
+    # "xyz_to_map": xyz_to_map, 
+    # "cloud_point": cloud_point, 
+    # "source_pcd": source_pcd, 
+    # "crop_rgb": crop_rgb, 
+    # "crop_depth": crop_depth, 
+    # "counts": 2, 
+    # "RT_box_to_camera": None, 
+    # "category": None,
+    # "RT_box_to_map": None,
+    # "RT_box_to_vehicle": None
+    # }
+    
 ### orin上运行
 ```
 - 启动感知代码

@@ -69,7 +69,13 @@ if __name__ == '__main__':
 
     coordinate_frame = cloudpoint_registration.set_coordinate(np.array([0,0,0])) # 获得一个坐标轴, 原点是 [0,0,0]
     # 载入模板点云
-    target_pcd = o3d.io.read_point_cloud("resources/model/registered_surface_tag.ply")
+    target_pcd = {}
+    target_pcd[0] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
+    target_pcd[1] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
+    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
+    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
+    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
+    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
 
     # 人为规定的抓取点, 左右
     point1 = np.array([0, 0.25, 0.085]).reshape(3,)
@@ -410,11 +416,11 @@ if __name__ == '__main__':
             if o3d_visualization: # 可视化配准后的点云, pose estimate model
                 source_pcd_show = copy.deepcopy(source_pcd)
                 cloudpoint_registration.apply_RT(source_pcd_show, pose_estimate_RT_inv) # 把点云投影回模板
-                cloudpoint_registration.show_pcd([source_pcd_show, target_pcd, coordinate_frame], window_name="pose estimate").run()
+                cloudpoint_registration.show_pcd([source_pcd_show, target_pcd[real_locs_dict[target_box_id]['category']], coordinate_frame], window_name="pose estimate").run()
 
             # ICP, 需要用头部或者胸部相机
             timer.start("ICP")
-            icp_RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd, pose_estimate_RT_inv) # source_pcd -> target_pcd
+            icp_RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd[real_locs_dict[target_box_id]['category']], pose_estimate_RT_inv) # source_pcd -> target_pcd
             timer.stop("ICP")
             print(f"Fitness: {Fitness}, RMSE: {RMSE}")
             T_inv = np.linalg.inv(icp_RT)
@@ -430,7 +436,7 @@ if __name__ == '__main__':
             
             if o3d_visualization: # 可视化配准后的点云, ICP
                 cloudpoint_registration.apply_RT(source_pcd, icp_RT) # 不要使用target转换进行可视化
-                cloudpoint_registration.show_pcd([source_pcd, target_pcd, coordinate_frame], window_name="source_pcd icp_RT").run()
+                cloudpoint_registration.show_pcd([source_pcd, target_pcd[real_locs_dict[target_box_id]['category']], coordinate_frame], window_name="source_pcd icp_RT").run()
             
             if visualization:
                 T_inv = np.linalg.inv(icp_RT) # target_pcd -> source_pcd 把抓取点投到目标位置

@@ -191,9 +191,9 @@ if __name__ == '__main__':
         timer.start("images list prepare")
         for idx, img in imgs_dict.items():
             if idx < 2:
+                img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) # 地盘相机是RGB格式
                 imgs.append(img)
             else:
-                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR) # 地盘相机是RGB格式
                 imgs.append(img)
         
         for idx, depth in depths_dict.items(): # id为0和1为博升相机，深度需要除以8000

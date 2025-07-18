@@ -19,7 +19,7 @@ np.set_printoptions(precision=6, suppress=True)
 
 save_pictures = False
 visualization = True
-o3d_visualization = False
+o3d_visualization = True
 
 try:
     cv2.imshow("test", np.zeros((3, 3)))
@@ -72,10 +72,10 @@ if __name__ == '__main__':
     target_pcd = {}
     target_pcd[0] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
     target_pcd[1] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
-    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
+    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
 
     # 人为规定的抓取点, 左右
     point1 = np.array([0, 0.25, 0.085]).reshape(3,)
@@ -192,9 +192,9 @@ if __name__ == '__main__':
         timer.start("images list prepare")
         for idx, img in imgs_dict.items():
             if idx < 2:
+                img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB) # 地盘相机是RGB格式
                 imgs.append(img)
             else:
-                img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR) # 地盘相机是RGB格式
                 imgs.append(img)
         
         for idx, depth in depths_dict.items(): # id为0和1为博升相机，深度需要除以8000
@@ -395,13 +395,16 @@ if __name__ == '__main__':
             # source_pcd = real_locs_dict[target_box_id]['source_pcd']
             timer.start("pose estimate")
             RT = pose_session.predict(cloud_point)[0] # 位姿模型
+            RT[1, 3] -= 0.08
             timer.stop("pose estimate")
             real_locs_dict[target_box_id]['RT_box_to_camera'] = RT.tolist()
-            try: 
-                batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth']) # 类别模型
-                real_locs_dict[target_box_id]['category'] = batchLabels[0]
-            except:
-                real_locs_dict[target_box_id]['category'] = 0
+            # try: 
+            #     batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth']) # 类别模型
+            #     real_locs_dict[target_box_id]['category'] = batchLabels[0]
+            # except:
+            #     real_locs_dict[target_box_id]['category'] = 0
+            
+            real_locs_dict[target_box_id]['category'] = 2
 
             if system_info == "windows": # depth_img_show上画了东西会导致深度图转换点云异常， 必须复制
                 depth_img_show = copy.deepcopy(imgs_dict[real_locs_dict[target_box_id]['camera_id']])

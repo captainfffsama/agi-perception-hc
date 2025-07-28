@@ -25,9 +25,9 @@ class Cameras:
             cam_module.CameraConfig(enabled=True, type="berxel", id="192.168.2.10", other="", width=reso[0][0], height=reso[0][1]),
             cam_module.CameraConfig(enabled=True, type="berxel", id="192.168.2.11", other="", width=reso[0][0], height=reso[0][1]),
             cam_module.CameraConfig(enabled=True, type="angstrong", id="2.3", other=config_file, width=reso[1][0], height=reso[1][1]),
-            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.1", other=config_file, width=reso[1][0], height=reso[1][1]),
-            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.4", other=config_file, width=reso[1][0], height=reso[1][1]),
-            # cam_module.CameraConfig(enabled=True, type="angstrong", id="4.3", other=config_file, width=reso[1][0], height=reso[1][1])
+            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.1", other=config_file, width=reso[1][0], height=reso[1][1]),
+            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.4", other=config_file, width=reso[1][0], height=reso[1][1]),
+            cam_module.CameraConfig(enabled=True, type="angstrong", id="4.3", other=config_file, width=reso[1][0], height=reso[1][1])
         ]
         self.rgb_intrinsics = {}
         self.tof_intrinsics = {}
@@ -35,6 +35,7 @@ class Cameras:
         self.rgb_tof_t = {}
         self.rgb_coeffs = {}
         self.tof_coeffs = {}
+        self.params = {}
         self.frame_counts = [0 for _ in self.configs]
         self.prev_times   = [time.time() for _ in self.configs]
         self.fps_texts    = [f"FPS: 0.00" for _ in self.configs]
@@ -59,6 +60,27 @@ class Cameras:
                 self.tof_coeffs[idx] = [param['dep_intrinsics']['coeffs'][i] for i in range(5)]
                 self.rgb_tof_r[idx] = [param['extrinsics']['rotation'][i] for i in range(9)]
                 self.rgb_tof_t[idx] = [param['extrinsics']['translation'][i] for i in range(3)]
+
+                self.params[idx] = {
+                    'rgb_intrinsics': {
+                        'fx': param['rgb_intrinsics']['fx'],
+                        'fy': param['rgb_intrinsics']['fy'],
+                        'cx': param['rgb_intrinsics']['cx'],
+                        'cy': param['rgb_intrinsics']['cy'],
+                        'coeffs': param['rgb_intrinsics']['coeffs'].tolist()
+                    },
+                    'dep_intrinsics': {
+                        'fx': param['dep_intrinsics']['fx'],
+                        'fy': param['dep_intrinsics']['fy'],
+                        'cx': param['dep_intrinsics']['cx'],
+                        'cy': param['dep_intrinsics']['cy'],
+                        'coeffs': param['dep_intrinsics']['coeffs'].tolist()
+                    },
+                    'extrinsics': {
+                        'rotation': param['extrinsics']['rotation'].tolist(),
+                        'translation': param['extrinsics']['translation'].tolist()
+                    }
+                }
             self.manager.run_synchronized_capture(40)
             return 1
         else:
@@ -100,6 +122,9 @@ class Cameras:
     
     def get_intrinsics(self):
         return self.rgb_intrinsics
+    
+    def get_params(self):
+        return self.params
             
     def destroy_cameras(self):
         self.manager.stop()

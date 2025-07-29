@@ -19,7 +19,7 @@ np.set_printoptions(precision=6, suppress=True)
 
 save_pictures = False
 visualization = True
-o3d_visualization = False
+o3d_visualization = True
 
 try:
     cv2.imshow("test", np.zeros((3, 3)))
@@ -72,10 +72,10 @@ if __name__ == '__main__':
     target_pcd = {}
     target_pcd[0] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
     target_pcd[1] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
-    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
+    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
 
     # 人为规定的抓取点, 左右
     point1 = np.array([0, 0.25, 0.085]).reshape(3,)
@@ -114,6 +114,7 @@ if __name__ == '__main__':
             os._exit(0)
         # 获取相机内参
         intrinsic_dict = cameras.get_intrinsics()
+
     if system_info == "windows" or not cameras_init_success: # 初始化错误, 用假数据
         image = cv2.imread("resources/picture/color.png")
         depth = cv2.imread("resources/picture/depth.png", -1)
@@ -162,7 +163,6 @@ if __name__ == '__main__':
     kernel = np.ones((3, 3), np.uint8)
 
     while True:
-
         # 这里要获取逻辑模块发过来的目标ID, 如果有的话, 并且三种数据要要尽可能同步
         target_box_id = posture_send.get_target_id()
         RT_base_to_real, x, y, vech_angle = posture_send.get_base_rt()
@@ -208,7 +208,7 @@ if __name__ == '__main__':
         timer.stop("images list prepare")
 
         timer.start("yolo-seg inference")
-        batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(imgs)
+        batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(imgs) # 分割
         timer.stop("yolo-seg inference")
 
         timer.start("seg result process")
@@ -252,7 +252,7 @@ if __name__ == '__main__':
                 source_pcd, cloud_point_orign = cloudpoint_registration.depth_to_pointcloud(depth_img, intrinsic, mask=mask, need_points=True) #  目前只有一类目标
                 if cloud_point_orign.shape[0] < 100:
                     continue
-                source_pcd = source_pcd.voxel_down_sample(0.05)
+                source_pcd = source_pcd.voxel_down_sample(0.01)
                 cloud_point = pose_session.preprocess(cloud_point_orign) # 统一处理成500个点(模型输入)
 
                 # 每个箱子的中心的(粗略估计)
@@ -290,7 +290,8 @@ if __name__ == '__main__':
                         "category": None,
                         "RT_box_to_map": None,
                         "RT_box_to_vehicle": None,
-                        "bbox": np.array([x1, y1, x2, y2], np.int32)
+                        "bbox": np.array([x1, y1, x2, y2], np.int32),
+                        "Fitness": None
                         }
                     batchPoint_dict_index += 1
                     print(f"近目标 -> batchId {i} 相机系 [{x:.3f}, {y:.3f}, {z:.3f}], 底盘系 {xyz_to_vehicle}, 地图系 {xyz_to_map}")
@@ -329,8 +330,8 @@ if __name__ == '__main__':
                         # if fsample[5].shape[0] > rsample[5].shape[0]: # 更新条件
                         if fsample['camera_id'] <= rsample['camera_id']: # 优先使用头部和腰部相机, 序列较小
                             real_locs_dict[ridx] = copy.deepcopy(fsample)
-                        if fsample['camera_id'] == 1: # 优先使用腰部相机
-                            real_locs_dict[ridx] = copy.deepcopy(fsample)
+                        # if fsample['camera_id'] == 1: # 优先使用腰部相机
+                        #     real_locs_dict[ridx] = copy.deepcopy(fsample)
                         batchPoint_dict.pop(fidx) # 已经跟踪到了, 删除掉
                         break
                 if not get_same_sample_flag: # 如果没有匹配上, 说明可能当前位置上没有了, 计数减一, (需要考虑距离)
@@ -354,8 +355,9 @@ if __name__ == '__main__':
         for idx, sample in real_locs_dict.items():
             if most_close > np.linalg.norm(sample['xyz_to_vehicle']):
                 most_close = np.linalg.norm(sample['xyz_to_vehicle'])
-                target_box_id = sample['camera_id']
-                                           
+                target_box_id = idx
+        print("debug: target_box_id = ", target_box_id, most_close, real_locs_dict[target_box_id]['xyz_to_map'])
+
         # 如果有ID, 则给出这个ID尽可能准的位姿, 需要获得具体某一个相机的分割实例
         # 需要具体判断位姿的那个目标box, 暂定一个目标
         # 只对胸部和头部的进行估计
@@ -370,7 +372,7 @@ if __name__ == '__main__':
                     "global_idx": idx, 
                     "xyz_to_vehicle": sample['xyz_to_vehicle'][0].tolist(), 
                     "xyz_to_map": sample['xyz_to_map'][0].tolist()
-                    } # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
+                    } # id - 基于底座 - 基于世界坐标
             # redis发送位姿
             posture_send.send_posture(send_box_json)
             timer.stop("send redis")
@@ -393,25 +395,30 @@ if __name__ == '__main__':
             cloud_point = real_locs_dict[target_box_id]['cloud_point']
             # source_pcd = real_locs_dict[target_box_id]['source_pcd']
             timer.start("pose estimate")
-            RT = pose_session.predict(cloud_point)[0]
+            RT = pose_session.predict(cloud_point)[0] # 位姿模型
+            RT[1, 3] -= 0.08
             timer.stop("pose estimate")
             real_locs_dict[target_box_id]['RT_box_to_camera'] = RT.tolist()
-            try: 
-                batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth'])
-                real_locs_dict[target_box_id]['category'] = batchLabels[0]
-            except:
-                real_locs_dict[target_box_id]['category'] = 0
+
+            # try: 
+            #     batchScores, batchLabels = cls_session.predict(real_locs_dict[target_box_id]['crop_rgb'], real_locs_dict[target_box_id]['crop_depth']) # 类别模型
+            #     real_locs_dict[target_box_id]['category'] = batchLabels[0]
+            # except:
+            #     real_locs_dict[target_box_id]['category'] = 0
+            
+            real_locs_dict[target_box_id]['category'] = 2
+
 
             if system_info == "windows": # depth_img_show上画了东西会导致深度图转换点云异常， 必须复制
-                depth_img_show = copy.deepcopy(depths_dict[real_locs_dict[target_box_id]['camera_id']])
+                depth_img_show = copy.deepcopy(imgs_dict[real_locs_dict[target_box_id]['camera_id']])
                 source_pcd = copy.deepcopy(real_locs_dict[target_box_id]['source_pcd'])
             else:
                 print(f"camera_id {real_locs_dict[target_box_id]['camera_id']}/{depths_dict.keys()}")
-                depth_img_show = depths_dict[real_locs_dict[target_box_id]['camera_id']]
+                depth_img_show = imgs_dict[real_locs_dict[target_box_id]['camera_id']]
                 source_pcd = real_locs_dict[target_box_id]['source_pcd']
                 
-            pose_estimate_RT = np.array(real_locs_dict[target_box_id]['RT_box_to_camera'])
-            pose_estimate_RT_inv = np.linalg.inv(pose_estimate_RT)
+            pose_estimate_RT = np.array(real_locs_dict[target_box_id]['RT_box_to_camera']) # 相机到目标
+            pose_estimate_RT_inv = np.linalg.inv(pose_estimate_RT) # 目标到相机
 
             if o3d_visualization: # 可视化配准后的点云, pose estimate model
                 source_pcd_show = copy.deepcopy(source_pcd)
@@ -423,16 +430,17 @@ if __name__ == '__main__':
             icp_RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd[real_locs_dict[target_box_id]['category']], pose_estimate_RT_inv) # source_pcd -> target_pcd
             timer.stop("ICP")
             print(f"Fitness: {Fitness}, RMSE: {RMSE}")
-            T_inv = np.linalg.inv(icp_RT)
+            T_inv = np.linalg.inv(icp_RT) # 相机到目标
+            if Fitness > 0.8:
+                real_locs_dict[target_box_id]['RT_box_to_camera'] = T_inv.tolist()
+                real_locs_dict[target_box_id]['RT_box_to_map'] = (real_locs_dict[target_box_id]['RT_camera_to_map'] @  T_inv).tolist()
+                real_locs_dict[target_box_id]['RT_box_to_vehicle'] = (real_locs_dict[target_box_id]['RT_camera_to_vehicle'] @  T_inv).tolist()
+                real_locs_dict[target_box_id]['Fitness'] = Fitness
 
-            real_locs_dict[target_box_id]['RT_box_to_camera'] = T_inv.tolist()
-            real_locs_dict[target_box_id]['RT_box_to_map'] = (real_locs_dict[target_box_id]['RT_camera_to_map'] @  T_inv).tolist()
-            real_locs_dict[target_box_id]['RT_box_to_vehicle'] = (real_locs_dict[target_box_id]['RT_camera_to_vehicle'] @  T_inv).tolist()
-
-            # euler_label = Rotation.from_matrix(icp_RT[:3, :3]).as_euler('zyx', degrees=True)
-            # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
-            euler_label = Rotation.from_matrix(T_inv[:3, :3]).as_euler('zyx', degrees=True)
-            print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
+                # euler_label = Rotation.from_matrix(icp_RT[:3, :3]).as_euler('zyx', degrees=True)
+                # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
+                # euler_label = Rotation.from_matrix(T_inv[:3, :3]).as_euler('zyx', degrees=True)
+                # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
             
             if o3d_visualization: # 可视化配准后的点云, ICP
                 cloudpoint_registration.apply_RT(source_pcd, icp_RT) # 不要使用target转换进行可视化
@@ -461,7 +469,9 @@ if __name__ == '__main__':
                         depth_img_show = cv2.putText(depth_img_show, f"y", depth_left_points[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
                     elif i == 3:
                         depth_img_show = cv2.putText(depth_img_show, f"z", depth_left_points[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-                
+                bbox = real_locs_dict[target_box_id]['bbox']
+                center = (bbox[:2] + bbox[2:]) // 2
+                cv2.putText(depth_img_show, f"id:{target_box_id},cat:{real_locs_dict[target_box_id]['category']}", center, cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 255, 255), 1)
                 cv2.imshow("depth", depth_img_show)
 
                 if save_pictures and time.time() - save_time_gap > 1:
@@ -479,8 +489,9 @@ if __name__ == '__main__':
                     "category": sample['category'],
                     "RT_box_to_map": sample['RT_box_to_map'],
                     "RT_box_to_vehicle": sample['RT_box_to_vehicle'],
-                    "RT_box_to_camera_axis": sample['RT_box_to_camera_axis'],
-                    "bbox": sample['bbox'].tolist()
+                    # "RT_box_to_camera_axis": sample['RT_box_to_camera_axis'],
+                    "bbox": sample['bbox'].tolist(),
+                    "Fitness": sample['Fitness']
                     } # id - 基于底座 - 基于世界坐标 - 基于底座RT - box类别
             # redis发送位姿
             send_box_json = json.dumps(send_box_json)
@@ -488,13 +499,63 @@ if __name__ == '__main__':
             timer.stop("send redis")
 
         timer.summary()
+        
+        w, h = 350, 350
+        ratio = 2 * w / 20
+        arrow_len = 30
+        show_locs = np.zeros((2 * w, 2 * h, 3), dtype=np.uint8)
+        show_locs = cv2.line(show_locs, (0, h), (2*w, h), (50,50,50), thickness=3, lineType=cv2.LINE_4)
+        show_locs = cv2.line(show_locs, (w, 0), (w, 2*h), (50,50,50), thickness=3, lineType=cv2.LINE_4)
+        cx = int(w - ratio * vech_loc[1])
+        cy = int(h - ratio * vech_loc[0])
+        theta = np.deg2rad(vech_angle + 90)
+        x1 = int(cx - (arrow_len/2) * np.cos(theta))
+        y1 = int(cy + (arrow_len/2) * np.sin(theta))
+        x2 = int(cx + (arrow_len/2) * np.cos(theta))
+        y2 = int(cy - (arrow_len/2) * np.sin(theta))
+        cv2.arrowedLine(show_locs, (x1, y1), (x2, y2), (50, 50, 205), thickness=2, tipLength=0.2)
+        cv2.circle(show_locs, (cx, cy), 7, (85, 220, 105), 1)
+        for idx, box in real_locs_dict.items():
+            RT = box['RT_box_to_camera']
+            RT_flag = 0
+            if RT != None:
+                RT_flag = 1
+                RT = box['RT_camera_to_map'] @ RT
+                # RT = box['RT_box_to_map']
+                r = Rotation.from_matrix(np.array(RT)[:3, :3])
+                euler_rad = r.as_euler('zyx', degrees=True)
+            xyz = box['xyz_to_map'][0]
+            cx = int(w - ratio * xyz[1])
+            cy = int(h - ratio * xyz[0])
+            if RT_flag:
+                theta = np.deg2rad(euler_rad[0])
+                x1 = int(cx - (arrow_len/2) * np.cos(theta))
+                y1 = int(cy + (arrow_len/2) * np.sin(theta))
+                x2 = int(cx + (arrow_len/2) * np.cos(theta))
+                y2 = int(cy - (arrow_len/2) * np.sin(theta))
+            if box['camera_id'] == 0:
+                cv2.circle(show_locs, (cx, cy), radius=10, color=(205, 205, 205), thickness=2)
+                if RT_flag:
+                    # cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (cx, cy), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (205, 205, 205), 1)
+                    cv2.line(show_locs, (x1, y1), (x2, y2), (205, 205, 205), 2) # 50像素 = 1m
+            if box['camera_id'] == 1:
+                cv2.circle(show_locs, (cx, cy), radius=10, color=(0, 205, 0), thickness=2)
+                if RT_flag:
+                    # cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (cx, cy), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 205, 0), 1)
+                    cv2.line(show_locs, (x1, y1), (x2, y2), (0, 205, 0), 2) # 50像素 = 1m
+            if box['camera_id'] == 2:
+                cv2.circle(show_locs, (cx, cy), radius=10, color=(0, 0, 205), thickness=3)
+                if RT_flag:
+                    # cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (cx, cy), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 0, 205), 1)
+                    cv2.line(show_locs, (x1, y1), (x2, y2), (0, 0, 205), 2) # 50像素 = 1m
 
-        # # 平面可视化
+
+        # 平面可视化
         # show_locs = np.zeros((1000, 1000, 3))
-        # show_locs = cv2.line(show_locs, (0, 499), (999, 499), (50,50,50), thickness=1, lineType=cv2.LINE_4)
-        # show_locs = cv2.line(show_locs, (499, 0), (499, 999), (50,50,50), thickness=1, lineType=cv2.LINE_4)
-        # cv2.circle(show_locs, (int(vech_loc[0] * 50+500), int(vech_loc[1] * 50+500)), 6, (0, 255, 255), 3) # 50像素 = 1m
-        # cv2.putText(show_locs, str(int(vech_angle)), (500, 490), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 255, 255), 1)
+        # show_locs = cv2.line(show_locs, (0, 499), (999, 499), (50,50,50), thickness=3, lineType=cv2.LINE_4)
+        # show_locs = cv2.line(show_locs, (499, 0), (499, 999), (50,50,50), thickness=3, lineType=cv2.LINE_4)
+        # cv2.circle(show_locs, (int(vech_loc[0] * 50+500), int(vech_loc[1] * 50+500)), 25, (0, 255, 255), 3) # 50像素 = 1m
+        # # cv2.putText(show_locs, str(int(vech_angle)), (500, 490), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 255, 255), 1)
         # # cv2.line(show_locs, (int(vech_loc[0] * 50+500), int(vech_loc[1] * 50+500)), (int(vech_loc[0] * 50+500 + 50*np.cos(vech_angle/(180 / np.pi))), int(vech_loc[1] * 50+500+50*np.sin(vech_angle/(180 / np.pi)))), (0, 255, 255), 1) # 50像素 = 1m
 
         # for idx, box in real_locs_dict.items():
@@ -507,21 +568,21 @@ if __name__ == '__main__':
         #         euler_rad = r.as_euler('xyz', degrees=False)
         #     xyz = box['xyz_to_map'][0]
         #     if box['camera_id'] == 0:
-        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=3, color=(255, 255, 255), thickness=3)
+        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=19, color=(255, 255, 255), thickness=3)
         #         if RT_flag:
         #             cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (int(xyz[0] * 50+500), int(xyz[1] * 50+500-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (255, 255, 255), 1)
         #             # cv2.line(show_locs, (int(xyz[0] * 50+500), int(xyz[1] * 50+500)), (int(xyz[0] * 50+500 + 50*np.cos(euler_rad[2])), int(xyz[1] * 50+500+50*np.sin(euler_rad[2]))), (0, 255, 255), 1) # 50像素 = 1m
         #     if box['camera_id'] == 1:
-        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=3, color=(0, 255, 0), thickness=3)
+        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=19, color=(0, 255, 0), thickness=3)
         #         if RT_flag:
         #             cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (int(xyz[0] * 50+500), int(xyz[1] * 50+500-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 255, 0), 1)
         #             # cv2.line(show_locs, (int(xyz[0] * 50+500), int(xyz[1] * 50+500)), (int(xyz[0] * 50+500 + 50*np.cos(euler_rad[2])), int(xyz[1] * 50+500+50*np.sin(euler_rad[2]))), (0, 255, 255), 1) # 50像素 = 1m
         #     if box['camera_id'] == 2:
-        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=3, color=(0, 0, 255), thickness=3)
+        #         cv2.circle(show_locs, (int(xyz[0]*50+500), int(xyz[1]*50+500)), radius=19, color=(0, 0, 255), thickness=3)
         #         if RT_flag:
         #             cv2.putText(show_locs, str(int(euler_rad[2]*180/np.pi)), (int(xyz[0] * 50+500), int(xyz[1] * 50+500-10)), cv2.FONT_HERSHEY_COMPLEX_SMALL, 1, (0, 0, 255), 1)
         #             # cv2.line(show_locs, (int(xyz[0] * 50+500), int(xyz[1] * 50+500)), (int(xyz[0] * 50+500 + 50*np.cos(euler_rad[2])), int(xyz[1] * 50+500+50*np.sin(euler_rad[2]))), (0, 255, 255), 1) # 50像素 = 1m
-        # cv2.imshow("show_locs", show_locs)
+        cv2.imshow("show_locs", show_locs)
 
         ch = cv2.waitKey(1) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:

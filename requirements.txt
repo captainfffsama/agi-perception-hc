@@ -5,12 +5,12 @@
 
 --index-url https://pypi.tuna.tsinghua.edu.cn/simple
 opencv-python
-# onnx==1.17.0
-# onnxruntime==1.17.0
+onnx==1.17.0
+onnxruntime==1.17.0
 numpy<2
 open3d
 redis
-torch # gpu版本
+torch
 torchvision
 tqdm
 pycuda

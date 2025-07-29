@@ -11,11 +11,11 @@ import torchvision.ops.boxes as box_ops
 
 # from .control_word import ControlWord
 
-try:
-    from utils.trt_utils import TRTEngine
-except:
-    TRTEngine = None
-
+# try:
+#     from utils.trt_utils import TRTEngine
+# except:
+#     TRTEngine = None
+from utils.trt_utils import TRTEngine
 
 class YoloArgs:
     iou_threshold = 0.45
@@ -428,16 +428,19 @@ class YOLO_Segment:
             input_image_vis (np.ndarray): 可视化图像
         """
         input_image_vis = image.copy()
-        for box, mask in zip(boxes, masks):
+        for box, mask, label, score in zip(boxes, masks, labels, scores):
             x1, y1, x2, y2 = box
             input_image_vis = cv2.rectangle(input_image_vis, (int(x1),int(y1)),(int(x2),int(y2)),(0, 128, 255), 1)
             input_image_vis[mask > 0] = input_image_vis[mask > 0] * 0.5 + np.array([[[0, 128, 255]]]) * 0.5
-         
+            center = (box[:2] + box[2:]) // 2
+            input_image_vis = cv2.putText(input_image_vis, f"cat:{label}-{score:.2f}", center, 
+                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (103, 203, 155), 2)
+            
         if vis:
             if cvtrgb:
                 input_image_vis = cv2.cvtColor(input_image_vis, cv2.COLOR_RGB2BGR)
             cv2.imshow(f"results_{index}",input_image_vis)   
-            cv2.waitKey(1)
+            # cv2.waitKey(1)
 
         return input_image_vis
 

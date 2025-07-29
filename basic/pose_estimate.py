@@ -107,18 +107,10 @@ class Pose_Estimation:
 
     def post_process(self, 
                      outputs: Union[np.ndarray, List[np.ndarray]]):
-        
-        if self.win_platform:
-            # cls_label = np.argmax(outputs[3], axis=1)
-            r1 = outputs[0]
-            r2 = outputs[1]
-            t  = outputs[2]
-        else:
-            # cls_label = np.argmax(outputs[0], axis=1)
-            r1 = outputs[1]
-            r2 = outputs[2]
-            t  = outputs[3]
-        
+        r1 = outputs[0]
+        r2 = outputs[1]
+        t  = outputs[2]
+
         r1 = normalize(r1)
         r2 = normalize(r2)
         dot_product = r1 * r2

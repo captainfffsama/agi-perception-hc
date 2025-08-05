@@ -11,11 +11,11 @@ import torchvision.ops.boxes as box_ops
 
 # from .control_word import ControlWord
 
-# try:
-#     from utils.trt_utils import TRTEngine
-# except:
-#     TRTEngine = None
-from utils.trt_utils import TRTEngine
+try:
+    from utils.trt_utils import TRTEngine
+except:
+    TRTEngine = None
+# from utils.trt_utils import TRTEngine
 
 class YoloArgs:
     iou_threshold = 0.45

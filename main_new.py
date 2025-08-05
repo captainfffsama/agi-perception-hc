@@ -22,10 +22,10 @@ from basic.save_images import *
 np.set_printoptions(precision=6, suppress=True)
 
 # 全局参数
-TEST_WITHOUT_REDIS = False
+TEST_WITHOUT_REDIS = True
 VISUALIZATION      = True
 O3D_VISUALIZATION  = False
-USING_JBF          = True
+USING_JBF          = False
 TRACK_THRESH       = 0.4    # 跟踪阈值
 FITNESS_THRESH     = 0.8    # 姿态估计阈值
 RETAINED_FRAMES    = 10     # 保留的帧数
@@ -228,17 +228,19 @@ def initialize_camera_system():
     
     # 如果在Windows或物理相机初始化失败，使用假数据
     print("Using fake camera data")
-    image = cv2.imread("resources/picture/color.png")
-    depth = cv2.imread("resources/picture/depth.png", -1)
+    image = cv2.imread("resources/picture2/color_000064.png")
+    depth = cv2.imread("resources/picture2/depth_000064.png", -1)
     intrinsic = {
-        "fx": 389.1874, "fy": 389.1874,
-        "cx": 318.0938, "cy": 200.7767
+        "cx": 318.7165222167969,
+        "cy": 201.91709899902344,
+        "fx": 390.5946044921875,
+        "fy": 390.5946044921875
     }
-    INTRINSICS = [copy.deepcopy(intrinsic) for _ in range(6)]
+    INTRINSICS = [copy.deepcopy(intrinsic) for _ in range(2)]
     
     return {
-        'colors': {i: image for i in range(6)},
-        'depths': {i: depth for i in range(6)}
+        'colors': {i: image for i in range(2)},
+        'depths': {i: depth for i in range(2)}
     }, system_info
 
 def initialize_transformations():
@@ -295,32 +297,45 @@ def initialize_transformations():
 def load_target_point_clouds():
     """加载并预处理目标点云数据"""
     target_pcd = {}
-    target_pcd[0] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
-    target_pcd[1] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_0.ply")
-    target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_3.ply")
-    # target_pcd[i] = target_pcd[i].voxel_down_sample(0.005)
-    
+    # target_pcd[0] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    # target_pcd[1] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    # target_pcd[2] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    # target_pcd[3] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    # target_pcd[4] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+    # target_pcd[5] = o3d.io.read_point_cloud("resources/model/registered_surface_tag_2.ply")
+
+    target_pcd[0] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+    target_pcd[1] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+    target_pcd[2] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+    target_pcd[3] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+    target_pcd[4] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+    target_pcd[5] = o3d.io.read_point_cloud("resources/model/paper_box.ply")
+
+    # coordinate_frame = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.5)
+    # coordinate_frame1 = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.25, origin=[0.0, 0.225, 0.31])
+    # coordinate_frame2 = o3d.geometry.TriangleMesh.create_coordinate_frame(size=0.25, origin=[0.0, -0.225, 0.31])
+    # o3d.visualization.draw_geometries([target_pcd[0], coordinate_frame, coordinate_frame1, coordinate_frame2])
+
     return target_pcd
 
 def define_grasp_points():
     """定义抓取点位置"""
     # 左侧抓取点
-    point1 = np.array([0, 0.25, 0.085]).reshape(3,)
+    # point1 = np.array([0, 0.25, 0.085]).reshape(3,)
+    point1 = np.array([0.0, 0.225, 0.31]).reshape(3,)
     special_points = [point1]
-    special_points.append(point1 + np.array([0.2, 0, 0]))
-    special_points.append(point1 + np.array([0, 0.2, 0]))
-    special_points.append(point1 + np.array([0, 0, 0.2]))
+    special_points.append(point1 + np.array([0.1, 0, 0]))
+    special_points.append(point1 + np.array([0, 0.1, 0]))
+    special_points.append(point1 + np.array([0, 0, 0.1]))
     pointleft = np.array(special_points)
     
     # 右侧抓取点
-    point2 = np.array([0, -0.25, 0.085]).reshape(3,)
+    # point2 = np.array([0, -0.25, 0.085]).reshape(3,)
+    point2 = np.array([0.0, -0.225, 0.31]).reshape(3,)
     special_points = [point2]
-    special_points.append(point2 + np.array([0.2, 0, 0]))
-    special_points.append(point2 + np.array([0, 0.2, 0]))
-    special_points.append(point2 + np.array([0, 0, 0.2]))
+    special_points.append(point2 + np.array([0.1, 0, 0]))
+    special_points.append(point2 + np.array([0, 0.1, 0]))
+    special_points.append(point2 + np.array([0, 0, 0.1]))
     pointright = np.array(special_points)
     
     return pointleft, pointright
@@ -381,8 +396,8 @@ def preprocess_images(colors_dict, depths_dict, cuda_filter, timer):
     colors_guide = {}
     
     for idx, img in colors_dict.items():
-        # if idx < 2:
-        if idx > 1:
+        if idx < 2:
+        # if idx > 1:
             img = cv2.cvtColor(img, cv2.COLOR_BGR2RGB)
         colors.append(img)
         if USING_JBF:
@@ -421,7 +436,7 @@ def perform_yolo_and_postprocess(seg_session, pose_session, cloudpoint_registrat
                               batchLabels[i], VISUALIZATION, False, index=i)
         # 只保留第0类，即料箱
         if len(batchBoxes[i]) > 0:
-            mask = (batchLabels[i] == 0)
+            mask = (batchLabels[i] == 1)
             batchBoxes[i]   = batchBoxes[i][mask]
             batchMasks[i]   = batchMasks[i][mask]
             batchScores[i]  = batchScores[i][mask]
@@ -682,10 +697,13 @@ def posture_estimation(pose_session, cls_session, cloudpoint_registration,
     # 估计对象姿态
     timer.start("pose estimate")
     pose_Rt = pose_session.predict(current_object['cloud_point'])[0]
+    # r = np.eye(3, 3)
+    # pose_Rt[:3, :3] = r
     timer.stop("pose estimate")
     current_object['RT_box_to_camera'] = pose_Rt.tolist()
-    pose_Rt_inv = np.linalg.inv(pose_Rt)
     
+    pose_Rt_inv = np.linalg.inv(pose_Rt)
+
     # 对象分类
     try: 
         _, batchLabels = cls_session.predict(current_object['crop_rgb'], 
@@ -736,8 +754,11 @@ def posture_estimation(pose_session, cls_session, cloudpoint_registration,
     timer.stop("send redis")
     # 可视化结果
     timer.start("visualize results")
+
+    # o3d.visualization.draw_geometries([coordinate_frame, source_pcd, target_pcd[target_idx]])
+
     visualize_results(source_pcd, depth_show, pose_Rt_inv, icp_Rt, 
-                      target_idx, coordinate_frame, cloudpoint_registration, 
+                      target_pcd[target_idx], coordinate_frame, cloudpoint_registration, 
                       point_left, point_right, current_object)
     timer.stop("visualize results")
     
@@ -777,10 +798,10 @@ def visualize_results(source_pcd, depth_show, pose_Rt_inv, icp_Rt,
             depth_show = cv2.arrowedLine(depth_show, depth_right_points[0], depth_right_points[i], 255, 1)
             if i == 1:
                 depth_show = cv2.putText(depth_show, f"x", depth_right_points[i], 
-                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
             elif i == 2:
                 depth_show = cv2.putText(depth_show, f"y", depth_right_points[i], 
-                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
             elif i == 3:
                 depth_show = cv2.putText(depth_show, f"z", depth_right_points[i], 
                                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
@@ -789,10 +810,10 @@ def visualize_results(source_pcd, depth_show, pose_Rt_inv, icp_Rt,
             depth_show = cv2.arrowedLine(depth_show, depth_left_points[0], depth_left_points[i], 255, 1)
             if i == 1:
                 depth_show = cv2.putText(depth_show, f"x", depth_left_points[i], 
-                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
             elif i == 2:
                 depth_show = cv2.putText(depth_show, f"y", depth_left_points[i], 
-                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
+                                           cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
             elif i == 3:
                 depth_show = cv2.putText(depth_show, f"z", depth_left_points[i], 
                                            cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)

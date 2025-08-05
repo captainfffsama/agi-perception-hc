@@ -81,10 +81,10 @@ class CloudpointRegistration:
         opt.point_size = size
         if isinstance(pcds, list):
             for i, pcd in enumerate(pcds):
-                if i < 2:
-                    vis3.add_geometry(pcd.paint_uniform_color(self.colors[i]))
-                else:
-                    vis3.add_geometry(pcd)
+                # if i < 2:
+                #     vis3.add_geometry(pcd.paint_uniform_color(self.colors[i]))
+                # else:
+                vis3.add_geometry(pcd)
         else:
             vis3.add_geometry(pcds)
         

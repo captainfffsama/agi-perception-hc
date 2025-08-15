@@ -11,11 +11,11 @@ import torchvision.ops.boxes as box_ops
 
 # from .control_word import ControlWord
 
-try:
-    from utils.trt_utils import TRTEngine
-except:
-    TRTEngine = None
-# from utils.trt_utils import TRTEngine
+# try:
+#     from utils.trt_utils import TRTEngine
+# except:
+#     TRTEngine = None
+from utils.trt_utils import TRTEngine
 
 class YoloArgs:
     iou_threshold = 0.45
@@ -32,7 +32,7 @@ class YOLO_Segment:
         onnx_path = os.path.join(resources_dir, "model/yolo_seg.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
-        self.win_platform = platform.system().lower() == "windows"
+        self.win_platform = platform.system().lower() != "windows"
         if self.win_platform:
             providers = onnxruntime.get_available_providers()
             print(f"可用执行提供程序: {providers}")
@@ -60,23 +60,26 @@ class YOLO_Segment:
                                         self.preprocess)    # 量化时处理数据的预处理函数
 
         print("Warm up....")
-        dummy_input = cv2.imread(os.path.join(resources_dir, "picture/color.png"))
+        dummy_rbg = cv2.imread(os.path.join(resources_dir, "picture/color.png"))
+        dummy_depth = cv2.imread(os.path.join(resources_dir, "picture/depth.png"), -1)
         for _ in range(2):
-            self.predict(dummy_input)
+            self.predict(dummy_rbg, dummy_depth)
         print("Finish!")
     
     def preprocess(self, 
                    img: np.ndarray, 
-                   new_shape: Tuple[int, int]
-                   ) -> Tuple[np.ndarray, float]:
+                   depth: np.ndarray = None, 
+                   new_shape: Tuple[int, int] = YoloArgs.input_shape
+                   ) -> Tuple[np.ndarray, np.ndarray, float]:
         """
         对输入图像进行预处理.
 
         Args:
-            img (np.ndarray): 形状为(H, W, C)的输入图像.
+            img (np.ndarray): 形状为(H, W, C)的输入RGB图像.
+            depth (np.ndarray): 形状为(H, W)的输入深度图像.
             input_shape (Tuple[int, int]): 格式为(height, width)的预处理目标尺寸.
         Returns:
-            img (np.ndarray): 形状为(height, width, C)的缩放填充后的预处理图像.
+            img (np.ndarray): 形状为(1, C_out, height, width)的缩放填充后的预处理RGB图像或RGBD图像.
             ratio (float): 缩放尺寸.
         """
         shape = img.shape[:2]  # Current shape [height, width]
@@ -90,24 +93,37 @@ class YOLO_Segment:
 
         if shape[::-1] != new_unpad:  # Resize if needed
             img = cv2.resize(img, new_unpad, interpolation=cv2.INTER_LINEAR)
+            if depth is not None:
+                depth = cv2.resize(depth, new_unpad, interpolation=cv2.INTER_NEAREST)
         top, bottom = 0, int(round(dh + 0.1))
         left, right = 0, int(round(dw + 0.1))
-        img = cv2.copyMakeBorder(img, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(114, 114, 114))
+        img = cv2.copyMakeBorder(img, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(0, 0, 0))
+        if depth is not None:
+            depth = cv2.copyMakeBorder(depth, top, bottom, left, right, cv2.BORDER_CONSTANT, value=(0, 0, 0))
 
         img = img[None]  # BGR to RGB and add batch dimension (N, H, W, C) for TFLite
         img = np.ascontiguousarray(np.transpose(img, (0, 3, 1, 2)))
         img = img.astype(np.float32)
         img = img / 255 # Normalize to [0, 1]
+
+        if depth is not None:
+            depth = depth[None, None, :, :]
+            depth = depth.astype(np.float32)
+            depth = depth / 20000
+            img = np.concatenate([img, depth], axis=1)
+
         return img, ratio 
 
     def predict(self, 
-                image: Union[np.ndarray, List[np.ndarray]]
+                image: Union[np.ndarray, List[np.ndarray]],
+                depth: Union[np.ndarray, List[np.ndarray]] = None,
                 ) -> Union[List[np.ndarray], List[np.ndarray], List[np.ndarray], List[np.ndarray]]:
         """
         包含了预处理，前向和后处理的完整预测流程
 
         Args:
-            image (Union[np.ndarray, List[np.ndarray]]): 单张图片或图片列表
+            image (Union[np.ndarray, List[np.ndarray]]): 单张RGB图或RGB图列表
+            depth (Union[np.ndarray, List[np.ndarray]]): 单张深度图或深度图列表
         
         Returns:
             (Union[List[np.ndarray], List[np.ndarray], 
@@ -116,6 +132,9 @@ class YOLO_Segment:
         # 判空
         if image is None or len(image) == 0:
             return [[]], [[]], [[]], [[]]
+
+        if depth is None and len(image) > 1:
+            depth = [None] * len(image)
         
         # 预处理
         input_data, ori_size, ratios = [], [], []
@@ -126,7 +145,7 @@ class YOLO_Segment:
                     none_idx.append(idx)
                     continue
                 ori_h, ori_w = im.shape[:2]
-                input_im, ratio = self.preprocess(im, YoloArgs.input_shape)
+                input_im, ratio = self.preprocess(im, depth[idx], YoloArgs.input_shape)
                 input_data.append(input_im)
                 ori_size.append((ori_w, ori_h))
                 ratios.append(ratio)
@@ -134,7 +153,7 @@ class YOLO_Segment:
             if image.shape[0] == 0:
                 return [[]], [[]], [[]], [[]]
             ori_h, ori_w = image.shape[:2]
-            input_im, ratio = self.preprocess(image, YoloArgs.input_shape)
+            input_im, ratio = self.preprocess(image, depth, YoloArgs.input_shape)
             input_data.append(input_im)
             ori_size.append((ori_w, ori_h))
             ratios.append(ratio)
@@ -451,8 +470,15 @@ if __name__ == "__main__":
     image = cv2.imread(image_path)
     cv2.imshow("image", image)
 
+    depth_path = os.path.join(resources_dir, "picture/depth.png")
+    depth = cv2.imread(depth_path, -1)
+    cv2.imshow("depth", depth)
+
     model = YOLO_Segment()
-    batchBoxes, batchScores, batchMasks, batchLabels = model.predict([image, image, None, image, image, image])
+    batchBoxes, batchScores, batchMasks, batchLabels = model.predict(
+        [image, image, None, image, image, image],
+        [depth, depth, None, depth, depth, depth])
+    
     if len(batchBoxes[0]) == 0:
         print("No object were detected!")
     model.visualize(image, batchBoxes[0], batchScores[0], batchMasks[0], batchLabels[0], vis=True, cvtrgb=False)

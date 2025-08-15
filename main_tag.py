@@ -418,7 +418,7 @@ if __name__ == '__main__':
         # redis发送位姿
         posture_send.send_posture(real_locs_dict)
 
-        timer.summary()
+        # timer.summary()
         
         ch = cv2.waitKey(1) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:

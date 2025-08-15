@@ -1,6 +1,7 @@
 import open3d as o3d
 import numpy as np
 import random
+import cv2
 # icp 点云配准
 
 class CloudpointRegistration:
@@ -297,7 +298,7 @@ class CloudpointRegistration:
         z = depth_img
         x = (u - intrinsic['cx']) * z / intrinsic['fx']
         y = (v - intrinsic['cy']) * z / intrinsic['fy']
-        valid = (z > 0) if mask is None else (z > 0) & (mask > 0)
+        valid = (z > 0.001) if mask is None else (z > 0.001) & (mask > 0)
         points = np.stack((x[valid], y[valid], z[valid]), axis=-1)
         pcd_o3d = o3d.geometry.PointCloud()
         pcd_o3d.points = o3d.utility.Vector3dVector(points)
@@ -373,6 +374,100 @@ class CloudpointRegistration:
         depth_coords = np.column_stack((u.astype(np.int32), v.astype(np.int32)))
         
         return depth_coords
+
+    def draw_coordinate(self, color_image_copy, uv_s):
+        for i in range(1, uv_s.shape[0]):
+            if i == 1:
+                color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (0, 0, 255), 1)
+                color_image_copy = cv2.putText(color_image_copy, f"x", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 1)
+            elif i == 2:
+                color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (0, 255, 0), 1)
+                color_image_copy = cv2.putText(color_image_copy, f"y", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 1)
+            elif i == 3:
+                color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (255, 0, 0), 1)
+                color_image_copy = cv2.putText(color_image_copy, f"z", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 1)
+
+    def create_cuboid_with_surface_points(self, x_length=0.1, y_length=0.1, z_length=0.1, density=10000):
+        """
+        创建一个以原点为中心的长方体点云
+        
+        参数:
+            x_length: 宽度（米）
+            y_length: 高度（米）
+            z_length: 深度（米）
+            density: 点密度（每平方米点数）
+        
+        返回:
+            open3d.geometry.PointCloud: 长方体表面点云
+        """
+        # 计算表面积
+        surface_area = 2 * (x_length * y_length + x_length * z_length + y_length * z_length)
+        
+        # 计算总点数
+        total_points = int(surface_area * density)
+        
+        # 生成随机点
+        points = []
+        
+        # 计算偏移量，使长方体以原点为中心
+        x_offset = -x_length/2
+        y_offset = -y_length/2
+        z_offset = 0
+        
+        # 上下
+        for _ in range(int(total_points / 3)):
+            # # 下
+            # x = np.random.uniform(x_offset, x_offset + x_length)
+            # y = np.random.uniform(y_offset, y_offset + y_length)
+            # z = z_offset
+            # points.append([x, y, z])
+            
+            # 上
+            x = np.random.uniform(x_offset, x_offset + x_length)
+            y = np.random.uniform(y_offset, y_offset + y_length)
+            z = z_offset + z_length
+            points.append([x, y, z])
+        
+        # 前后
+        for _ in range(int(total_points / 3)):
+            # 后
+            x = x_offset
+            y = np.random.uniform(y_offset, y_offset + y_length)
+            z = np.random.uniform(z_offset, z_offset + z_length)
+            points.append([x, y, z])
+            
+            # # 前
+            # x = x_offset + x_length
+            # y = np.random.uniform(y_offset, y_offset + y_length)
+            # z = np.random.uniform(z_offset, z_offset + z_length)
+            # points.append([x, y, z])
+        
+        # 左右
+        for _ in range(int(total_points / 3)):
+            # 右
+            x = np.random.uniform(x_offset, x_offset + x_length)
+            y = y_offset
+            z = np.random.uniform(z_offset, z_offset + z_length)
+            points.append([x, y, z])
+            
+            # 左
+            x = np.random.uniform(x_offset, x_offset + x_length)
+            y = y_offset + y_length
+            z = np.random.uniform(z_offset, z_offset + z_length)
+            points.append([x, y, z])
+        
+        # 转换为numpy数组
+        points = np.array(points)
+        
+        # 创建Open3D点云对象
+        pcd = o3d.geometry.PointCloud()
+        pcd.points = o3d.utility.Vector3dVector(points)
+        
+        # 估计法向量
+        pcd.estimate_normals(
+            o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
+
+        return pcd
 
 if __name__ == "__main__":
 

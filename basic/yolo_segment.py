@@ -19,7 +19,7 @@ from utils.trt_utils import TRTEngine
 
 class YoloArgs:
     iou_threshold = 0.45
-    score_threshold = 0.25
+    score_threshold = 0.5
     input_shape = (320, 512)  # (h, w)
 
 
@@ -459,7 +459,7 @@ class YOLO_Segment:
             if cvtrgb:
                 input_image_vis = cv2.cvtColor(input_image_vis, cv2.COLOR_RGB2BGR)
             cv2.imshow(f"results_{index}",input_image_vis)   
-            # cv2.waitKey(1)
+            cv2.waitKey(1)
 
         return input_image_vis
 

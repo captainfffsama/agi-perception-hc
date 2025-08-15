@@ -443,84 +443,84 @@ def depth_normalization_show(depth_path):
     cv2.imshow('depth_raw', depth_raw)
     cv2.waitKey(0)
 
-def create_cuboid_with_surface_points(width=0.1, height=0.1, depth=0.1, density=10000):
-    """
-    创建一个以原点为中心的长方体点云
+# def create_cuboid_with_surface_points(width=0.1, height=0.1, depth=0.1, density=10000):
+#     """
+#     创建一个以原点为中心的长方体点云
     
-    参数:
-        width: 宽度（米）
-        height: 高度（米）
-        depth: 深度（米）
-        density: 点密度（每平方米点数）
+#     参数:
+#         width: 宽度（米）
+#         height: 高度（米）
+#         depth: 深度（米）
+#         density: 点密度（每平方米点数）
     
-    返回:
-        open3d.geometry.PointCloud: 长方体表面点云
-    """
-    # 计算表面积
-    surface_area = 2 * (width * height + width * depth + height * depth)
+#     返回:
+#         open3d.geometry.PointCloud: 长方体表面点云
+#     """
+#     # 计算表面积
+#     surface_area = 2 * (width * height + width * depth + height * depth)
     
-    # 计算总点数
-    total_points = int(surface_area * density)
+#     # 计算总点数
+#     total_points = int(surface_area * density)
     
-    # 生成随机点
-    points = []
+#     # 生成随机点
+#     points = []
     
-    # 计算偏移量，使长方体以原点为中心
-    x_offset = -width/2
-    y_offset = -height/2
-    z_offset = -depth/2
+#     # 计算偏移量，使长方体以原点为中心
+#     x_offset = -width/2
+#     y_offset = -height/2
+#     z_offset = -depth/2
     
-    # 前面和后面
-    for _ in range(int(total_points / 3)):
-        # 前面
-        x = np.random.uniform(x_offset, x_offset + width)
-        y = np.random.uniform(y_offset, y_offset + height)
-        z = z_offset
-        points.append([x, y, z])
+#     # 前面和后面
+#     for _ in range(int(total_points / 3)):
+#         # 前面
+#         x = np.random.uniform(x_offset, x_offset + width)
+#         y = np.random.uniform(y_offset, y_offset + height)
+#         z = z_offset
+#         points.append([x, y, z])
         
-        # 后面
-        x = np.random.uniform(x_offset, x_offset + width)
-        y = np.random.uniform(y_offset, y_offset + height)
-        z = z_offset + depth
-        points.append([x, y, z])
+#         # 后面
+#         x = np.random.uniform(x_offset, x_offset + width)
+#         y = np.random.uniform(y_offset, y_offset + height)
+#         z = z_offset + depth
+#         points.append([x, y, z])
     
-    # 左面和右面
-    for _ in range(int(total_points / 3)):
-        # 左面
-        x = x_offset
-        y = np.random.uniform(y_offset, y_offset + height)
-        z = np.random.uniform(z_offset, z_offset + depth)
-        points.append([x, y, z])
+#     # 左面和右面
+#     for _ in range(int(total_points / 3)):
+#         # 左面
+#         x = x_offset
+#         y = np.random.uniform(y_offset, y_offset + height)
+#         z = np.random.uniform(z_offset, z_offset + depth)
+#         points.append([x, y, z])
         
-        # 右面
-        x = x_offset + width
-        y = np.random.uniform(y_offset, y_offset + height)
-        z = np.random.uniform(z_offset, z_offset + depth)
-        points.append([x, y, z])
+#         # 右面
+#         x = x_offset + width
+#         y = np.random.uniform(y_offset, y_offset + height)
+#         z = np.random.uniform(z_offset, z_offset + depth)
+#         points.append([x, y, z])
     
-    # 上面和下面
-    for _ in range(int(total_points / 3)):
-        # 下面
-        x = np.random.uniform(x_offset, x_offset + width)
-        y = y_offset
-        z = np.random.uniform(z_offset, z_offset + depth)
-        points.append([x, y, z])
+#     # 上面和下面
+#     for _ in range(int(total_points / 3)):
+#         # 下面
+#         x = np.random.uniform(x_offset, x_offset + width)
+#         y = y_offset
+#         z = np.random.uniform(z_offset, z_offset + depth)
+#         points.append([x, y, z])
         
-        # # 上面
-        # x = np.random.uniform(x_offset, x_offset + width)
-        # y = y_offset + height
-        # z = np.random.uniform(z_offset, z_offset + depth)
-        # points.append([x, y, z])
+#         # # 上面
+#         # x = np.random.uniform(x_offset, x_offset + width)
+#         # y = y_offset + height
+#         # z = np.random.uniform(z_offset, z_offset + depth)
+#         # points.append([x, y, z])
     
-    # 转换为numpy数组
-    points = np.array(points)
+#     # 转换为numpy数组
+#     points = np.array(points)
     
-    # 创建Open3D点云对象
-    pcd = o3d.geometry.PointCloud()
-    pcd.points = o3d.utility.Vector3dVector(points)
+#     # 创建Open3D点云对象
+#     pcd = o3d.geometry.PointCloud()
+#     pcd.points = o3d.utility.Vector3dVector(points)
     
-    # 估计法向量
-    pcd.estimate_normals(
-        o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
+#     # 估计法向量
+#     pcd.estimate_normals(
+#         o3d.geometry.KDTreeSearchParamHybrid(radius=0.01, max_nn=30))
     
-    return pcd
+#     return pcd

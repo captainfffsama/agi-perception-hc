@@ -110,7 +110,7 @@ class YOLO_Segment:
         if depth is not None:
             depth = depth[None, None, :, :]
             depth = depth.astype(np.float32)
-            depth = depth / 20000
+            depth = depth / 2.5 # 之前已经除以8000变成单位m了, 总共除以20000(经验值)
             img = np.concatenate([img, depth], axis=1)
 
         return img, ratio 

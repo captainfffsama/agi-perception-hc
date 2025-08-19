@@ -427,7 +427,7 @@ def perform_yolo_and_postprocess(seg_session, pose_session, cloudpoint_registrat
                                  system_info, timer):
     """执行YOLO分割推理"""
     timer.start("yolo-seg inference")
-    batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(colors)
+    batchBoxes, batchScores, batchMasks, batchLabels = seg_session.predict(colors, depths)
     timer.stop("yolo-seg inference")
     
     timer.start("seg result process")

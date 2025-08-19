@@ -11,15 +11,15 @@ import torchvision.ops.boxes as box_ops
 
 # from .control_word import ControlWord
 
-# try:
-#     from utils.trt_utils import TRTEngine
-# except:
-#     TRTEngine = None
-from utils.trt_utils import TRTEngine
+try:
+    from utils.trt_utils import TRTEngine
+except:
+    TRTEngine = None
+# from utils.trt_utils import TRTEngine
 
 class YoloArgs:
     iou_threshold = 0.45
-    score_threshold = 0.5
+    score_threshold = 0.25
     input_shape = (320, 512)  # (h, w)
 
 
@@ -32,7 +32,8 @@ class YOLO_Segment:
         onnx_path = os.path.join(resources_dir, "model/yolo_seg.onnx")
 
         # windows平台使用onnxruntime, jetson平台用tensorRT
-        self.win_platform = platform.system().lower() != "windows"
+        print(f"当前平台: {platform.system().lower()}")
+        self.win_platform = platform.system().lower() == "windows"
         if self.win_platform:
             providers = onnxruntime.get_available_providers()
             print(f"可用执行提供程序: {providers}")

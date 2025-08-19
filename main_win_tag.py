@@ -43,18 +43,18 @@ if __name__ == '__main__':
 
     timer = TimerManager()
 
-    # 初始化推理model
-    seg_session = YOLO_Segment()
+    # # 初始化推理model
+    # seg_session = YOLO_Segment()
 
-    cls_session = RGBD_Classify()
+    # cls_session = RGBD_Classify()
 
-    pose_session = Pose_Estimation()
+    # pose_session = Pose_Estimation()
 
     # 初始化点云注册
     cloudpoint_registration = CloudpointRegistration()
 
     # 初始化姿态发送
-    posture_send = PostureSend()
+    # posture_send = PostureSend()
 
     # 初始化相机
     depthView = HawkDepth()
@@ -193,11 +193,12 @@ if __name__ == '__main__':
         depths = [depth_img]
         intrinsics = [intrinsic]
 
-        gray_image = cv2.cvtColor(imgs[i], cv2.COLOR_BGR2GRAY)
+        color_image_copy = imgs[0].copy()
+        gray_image = cv2.cvtColor(imgs[0], cv2.COLOR_BGR2GRAY)
         detections = at_detector.detect(gray_image)
         check_tags = []
         for tag in detections:
-            h, w = imgs[i].shape[:2]
+            h, w = imgs[0].shape[:2]
             if 0 >= int(tag.center[0]) or int(tag.center[0]) >= w or 0 >= int(tag.center[1]) or int(tag.center[1]) >= h:
                 continue
             # 置信度
@@ -208,7 +209,6 @@ if __name__ == '__main__':
                 continue
             check_tags.append(tag)
 
-            color_image_copy = imgs[i].copy()
             for tag in check_tags:
                 # print("Tag ID:", tag.tag_id)
                 # print("中心坐标（像素）:", tag.center)         # (x, y) 中心点坐标
@@ -216,6 +216,9 @@ if __name__ == '__main__':
                 draw_tag(color_image_copy, tag)
             
         for tag in check_tags:
+            if tag.tag_id not in [8, 4, 10, 0, 1, 2, 5, 9]: # 只检测0-5号tag
+                continue
+
             print("Tag ID:", tag.tag_id)
             print("中心坐标（像素）:", tag.center)         # (x, y) 中心点坐标
             print("角点坐标（顺时针）:", tag.corners)     # 4 个角点 [(x0,y0), (x1,y1), (x2,y2), (x3,y3)]
@@ -236,6 +239,28 @@ if __name__ == '__main__':
             rt[:3, :3] = R
             rt[:3, 3] = tvec.reshape(3)
             R_local = np.eye(3, 3)
+
+            if tag.tag_id in [8, 0, 5]:
+                # 绕物体自身x轴旋转90度
+                R_local = np.array([[1.,  0., 0.],
+                                    [0.,  0., -1.],
+                                    [0.,  1., 0.]])
+                t_local = np.array([x_length/2,0,-z_length/2]).reshape(3, 1)
+            
+            if tag.tag_id in [1]:
+                # 绕物体自身x轴旋转-90度
+                R_local = np.array([[1.,  0., 0.],
+                                    [0.,  0., 1.],
+                                    [0., -1., 0.]])
+                t_local = np.array([x_length/2,0,-z_length/2]).reshape(3, 1)
+            
+            if tag.tag_id in [4, 10, 2, 9]:
+                # 绕物体自身y轴旋转90度
+                R_local = np.array([[0.,  0., 1.],
+                                    [0.,  1., 0.],
+                                    [-1., 0., 0.]])
+                t_local = np.array([x_length/2,0,-z_length/2]).reshape(3, 1)
+            rt[:3, :3] = rt[:3, :3] @ R_local
 
             # 判断是不是正确的朝向
 
@@ -263,41 +288,21 @@ if __name__ == '__main__':
                 print("没有计算出合适的位姿")
                 continue
         
-            rt[:3, :3] = R @ R_local
-            t_new = R @ t_local + tvec
+            rt[:3, :3] = rt[:3, :3] @ R_local
+            t_new = rt[:3, :3] @ t_local + tvec
             rt[:3, 3] = t_new.reshape(3)
 
-            
+            pcd_point_center_show = copy.deepcopy(pcd_point_center)
+            pcd_point_center_show.transform(rt) # 把坐标系转移到tag上
+            orign_point = np.asarray(pcd_point_center_show.points)
+
+            # 在color中的位置
+            uv_s = cloudpoint_registration.pointcloud_to_depth(
+                orign_point, intrinsic
+            )  # 把坐标系从空间转移到相机二维画面上
+            cloudpoint_registration.draw_coordinate(color_image_copy, uv_s)
 
         cv2.imshow("color_image_copy", color_image_copy)
-
-        
-
-
-            # if o3d_visualization: # 可视化配准后的点云, pose estimate model
-            #     source_pcd_show = copy.deepcopy(source_pcd)
-            #     cloudpoint_registration.apply_RT(source_pcd_show, pose_estimate_RT_inv) # 把点云投影回模板
-            #     cloudpoint_registration.show_pcd([source_pcd_show, target_pcd[batchPoint_dict[key]['category']], coordinate_frame], window_name="pose estimate").run()
-
-            # # ICP, 需要用头部或者胸部相机
-            # timer.start("ICP")
-            # icp_RT, Fitness, RMSE = cloudpoint_registration.registration(source_pcd, target_pcd[batchPoint_dict[key]['category']], pose_estimate_RT_inv) # source_pcd -> target_pcd
-            # timer.stop("ICP")
-            # print(f"Fitness: {Fitness}, RMSE: {RMSE}")
-            # T_inv = np.linalg.inv(icp_RT) # 相机到目标
-            # if Fitness > 0.8:
-            #     batchPoint_dict[key]['RT_box_to_camera'] = T_inv.tolist()
-            #     batchPoint_dict[key]['RT_box_to_map'] = (batchPoint_dict[key]['RT_camera_to_map'] @  T_inv).tolist()
-            #     batchPoint_dict[key]['RT_box_to_vehicle'] = (batchPoint_dict[key]['RT_camera_to_vehicle'] @  T_inv).tolist()
-            #     batchPoint_dict[key]['Fitness'] = Fitness
-            #     # euler_label = Rotation.from_matrix(icp_RT[:3, :3]).as_euler('zyx', degrees=True)
-            #     # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
-            #     # euler_label = Rotation.from_matrix(T_inv[:3, :3]).as_euler('zyx', degrees=True)
-            #     # print("euler_tRT     欧拉角 (Z-Y-X 顺序):", euler_label)
-        
-            # if o3d_visualization: # 可视化配准后的点云, ICP
-            #     cloudpoint_registration.apply_RT(source_pcd, icp_RT) # 不要使用target转换进行可视化
-            #     cloudpoint_registration.show_pcd([source_pcd, target_pcd[batchPoint_dict[key]['category']], coordinate_frame], window_name="source_pcd icp_RT").run()
 
         ch = cv2.waitKey(1) & 0xFF
         if ch == 27 or ch == 81 or ch == 113:
@@ -305,13 +310,13 @@ if __name__ == '__main__':
     # cameras.destroy_cameras()
     cv2.destroyAllWindows()
 
-    # 清理trt缓存, 否则程序退出会报错
-    if hasattr(seg_session, 'trt_engine'):
-        del seg_session.trt_engine
+    # # 清理trt缓存, 否则程序退出会报错
+    # if hasattr(seg_session, 'trt_engine'):
+    #     del seg_session.trt_engine
 
-    if hasattr(cls_session, 'trt_engine'):
-        del cls_session.trt_engine
+    # if hasattr(cls_session, 'trt_engine'):
+    #     del cls_session.trt_engine
 
-    if hasattr(pose_session, 'trt_engine'):
-        del pose_session.trt_engine
+    # if hasattr(pose_session, 'trt_engine'):
+    #     del pose_session.trt_engine
 

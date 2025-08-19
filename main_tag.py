@@ -8,9 +8,9 @@ import open3d as o3d
 import numpy as np
 from basic.cloudpoint_registration import *
 from basic.posture_send import *
-from basic.pose_estimate import *
-from basic.yolo_segment import *
-from basic.rgbd_classify import *
+# from basic.pose_estimate import *
+# from basic.yolo_segment import *
+# from basic.rgbd_classify import *
 from basic.cost_time import *
 from basic.AxisTransformLift import *
 from scipy.spatial.transform import Rotation
@@ -38,29 +38,17 @@ def draw_tag(color_image_copy, tag):
     cv2.circle(color_image_copy, tuple(tag.corners[2].astype(int)), 4, (0, 0, 255), 2)   #red
     cv2.putText(color_image_copy, str(tag.tag_id), (int(tag.center[0]), int(tag.center[1])),
         cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 255), 2)
-    
-def draw_coordinate(color_image_copy, uv_s):
-    for i in range(1, uv_s.shape[0]):
-        if i == 1:
-            color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (0, 0, 255), 3)
-            color_image_copy = cv2.putText(color_image_copy, f"x", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 2)
-        elif i == 2:
-            color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (0, 255, 0), 3)
-            color_image_copy = cv2.putText(color_image_copy, f"y", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 255, 0), 2)
-        elif i == 3:
-            color_image_copy = cv2.arrowedLine(color_image_copy, uv_s[0], uv_s[i], (255, 0, 0), 3)
-            color_image_copy = cv2.putText(color_image_copy, f"z", uv_s[i], cv2.FONT_HERSHEY_SIMPLEX, 1, (255, 0, 0), 2)
 
 if __name__ == '__main__':
 
     timer = TimerManager()
 
     # 初始化推理model
-    seg_session = YOLO_Segment()
+    # seg_session = YOLO_Segment()
 
-    cls_session = RGBD_Classify()
+    # cls_session = RGBD_Classify()
 
-    pose_session = Pose_Estimation()
+    # pose_session = Pose_Estimation()
 
     # 初始化点云注册
     cloudpoint_registration = CloudpointRegistration()
@@ -410,7 +398,7 @@ if __name__ == '__main__':
                 uv_s = cloudpoint_registration.pointcloud_to_depth(
                     orign_point, intrinsic
                 )  # 把坐标系从空间转移到相机二维画面上
-                draw_coordinate(color_image_copy, uv_s)
+                cloudpoint_registration.draw_coordinate(color_image_copy, uv_s)
         cv2.imshow(f"color_image_{i}", color_image_copy)
         if cv2.waitKey(1) & 0xFF == ord('q'):
             break

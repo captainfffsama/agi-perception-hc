@@ -169,6 +169,7 @@ def main():
         if target_box_id not in REAL_LOCS_DICT.keys():
             # 如果目标不存在，则发送简单姿态估计
             send_simple_pose(posture_send, timer)
+            # TODO 复制一个目标id, 用最近距离的目标
         elif REAL_LOCS_DICT[target_box_id]['camera_id'] in [0, 1]:
             # 如果目标存在，且在头胸相机中，则执行姿态估计
             posture_estimation(pose_session, cls_session, cloudpoint_registration, 
@@ -450,11 +451,12 @@ def perform_yolo_and_postprocess(seg_session, pose_session, cloudpoint_registrat
 
         img_shape = colors[i].shape  # 当前图像的尺寸
         for j in range(len(batchBoxes[i])):
-            if not is_on_img_edge(batchBoxes[i][j], img_shape, 0.025):
-                filtered_boxes.append(batchBoxes[i][j])
-                filtered_masks.append(batchMasks[i][j])
-                filtered_scores.append(batchScores[i][j])
-                filtered_labels.append(batchLabels[i][j])
+            if abs(batchBoxes[i][j][0] - batchBoxes[i][j][2]) <= 50: # TODO 过滤过窄的框
+                continue
+            filtered_boxes.append(batchBoxes[i][j])
+            filtered_masks.append(batchMasks[i][j])
+            filtered_scores.append(batchScores[i][j])
+            filtered_labels.append(batchLabels[i][j])
 
         # 替换为过滤后的结果
         batchBoxes[i] = np.array(filtered_boxes)
@@ -469,7 +471,7 @@ def perform_yolo_and_postprocess(seg_session, pose_session, cloudpoint_registrat
         depth_img, img, intrinsic = depths[i], colors[i], INTRINSICS[i]
         
         for j in range(len(batchMasks[i])):
-            mask = cv2.erode(batchMasks[i][j].astype(np.uint8), kernel, iterations=10)
+            mask = cv2.erode(batchMasks[i][j].astype(np.uint8), kernel, iterations=5)
             
             timer.start("center cloud point")
             # 裁剪感兴趣区域，用于分类

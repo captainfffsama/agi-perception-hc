@@ -1,3 +1,5 @@
+[toc]
+
 # agi-感知模块-V2
 
 ## 特别注意
@@ -7,23 +9,21 @@
 3. 精细位姿由策略发过来具体料箱的ID
 4. 所有料箱在全局中进行跟踪
 
----
 ## 感知模块待开发组件 
 
 
-| 负责人 | 模块名称           | 输入                | 输出              | 进度|备注                                      |
-|-|-|-|-|-|-|
-| 暂  定 | 控制字解析模块 | | | | |
-| 宋鸿章 | 多相机多线程图像获取 | | | √ | |
-| 杜  超 | 位姿估计模型-及数据 | | | √ | |
-| 张鸣磊 | 推理模型优化-多batch-分类模型 | | | √ | |
-| 俞元杰 | AI数据工程-服务器训练-分类模型| | | √ | |
-| 黄嘉祺 | 单帧点云预处理模块 (**重建/滤波/补全**) | | | 测试 | |
-| 王臣臣 | 点云重建 | | | 编译 | |
-| 杜  超 | 全局跟踪 | | | √ |
-| 杜  超 | 整合模块-位姿输出(**跨进程跨系统**) | | | √ | |
+| 负责人 | 模块名称                                | 输入 | 输出 | 进度 | 备注 |
+| ------ | --------------------------------------- | ---- | ---- | ---- | ---- |
+| 暂  定 | 控制字解析模块                          |      |      |      |      |
+| 宋鸿章 | 多相机多线程图像获取                    |      |      | √    |      |
+| 杜  超 | 位姿估计模型-及数据                     |      |      | √    |      |
+| 张鸣磊 | 推理模型优化-多batch-分类模型           |      |      | √    |      |
+| 俞元杰 | AI数据工程-服务器训练-分类模型          |      |      | √    |      |
+| 黄嘉祺 | 单帧点云预处理模块 (**重建/滤波/补全**) |      |      | 测试 |      |
+| 王臣臣 | 点云重建                                |      |      | 编译 |      |
+| 杜  超 | 全局跟踪                                |      |      | √    |
+| 杜  超 | 整合模块-位姿输出(**跨进程跨系统**)     |      |      | √    |      |
 
----
 
 ### 模块要求
 1. 适配不同类型的料箱
@@ -31,39 +31,38 @@
 3. 特定料箱的精确位姿-ICP
 4. 重建获取更精确的位姿
 5. 使用点云预处理
----
 
 # redis 存储格式
-    # {
-    # 'camera_id': i, 
-    # 'RT_camera_to_vehicle': RT_camera_to_vehicle, 
-    # 'RT_camera_to_map': RT_camera_to_map, 
-    # "RT_box_to_camera_axis": None,
-    # 'intrinsic': intrinsic, 
-    # 'box_mask_id': j, 
-    # "xyz_to_vehicle": xyz_to_vehicle, 
-    # "xyz_to_map": xyz_to_map, 
-    # "cloud_point": cloud_point, 
-    # "source_pcd": source_pcd, 
-    # "crop_rgb": crop_rgb, 
-    # "crop_depth": crop_depth, 
-    # "counts": 2, 
-    # "RT_box_to_camera": None, 
-    # "category": None,
-    # "RT_box_to_map": None,
-    # "RT_box_to_vehicle": None
-    # }
-    
+```json
+{
+    "camera_id": i, 
+    "RT_camera_to_vehicle": RT_camera_to_vehicle, 
+    "RT_camera_to_map": RT_camera_to_map, 
+    "RT_box_to_camera_axis": None,
+    "intrinsic": intrinsic, 
+    "box_mask_id": j, 
+    "xyz_to_vehicle": xyz_to_vehicle, 
+    "xyz_to_map": xyz_to_map, 
+    "cloud_point": cloud_point, 
+    "source_pcd": source_pcd, 
+    "crop_rgb": crop_rgb, 
+    "crop_depth": crop_depth, 
+    "counts": 2, 
+    "RT_box_to_camera": None, 
+    "category": None,
+    "RT_box_to_map": None,
+    "RT_box_to_vehicle": None
+}
+```
 ### orin上运行
-```
 - 启动感知代码
-```
+```python
 cd /agibot/data/home/agi/agi-perception
 python main.py
 ```
 
 - 获取位姿, 获得的是json格式
-```
+```text
 redis-cli
 LRANGE thread_safe_queue 0 1
 
@@ -82,7 +81,7 @@ LRANGE thread_safe_queue 0 1
 ```
 
 - 后台持续运行和杀死进程
-```
+```bash
 nohup python main.py > output.log 2>&1 &
 pkill -f "python main.py"
 ```
@@ -91,51 +90,49 @@ pkill -f "python main.py"
 
 ### 1. 配置git
 
-    这部分在test/阿里云git和ssh配置.md
+这部分在test/阿里云git和ssh配置.md
 
 ### 2. 免密设置
     
 
 ### 3. 克隆代码
-    ```bash
-    git clone git@hc-agi-02:hc_agi_algorithm/agi-perception.git
-    ```
+```bash
+git clone git@hc-agi-02:hc_agi_algorithm/agi-perception.git
+```
 
-    然后切换到新分支, 一般是要完成什么功能, 尽可能清晰
-    ```bash
-    git checkout -b new_name
-    ```
+然后切换到新分支, 一般是要完成什么功能, 尽可能清晰
+```bash
+git checkout -b new_name
+```
 
-    开发完成之后, 推送到云端
-    ```bash
-    git push
-    ```
+开发完成之后, 推送到云端
+```bash
+git push
+```
     
 ### 4. 申请合并
-    assigned 可以写自己, reviewer 工具情况, 自己的模块更新了会对谁有影响, 也可以写自己.
+assigned 可以写自己, reviewer 工具情况, 自己的模块更新了会对谁有影响, 也可以写自己.
 
-    完成功能合并之后, 一般云端的分支会自动删除, 但是本地的还会保留, 此时本地应切换回 main 分支, 同时与远程同步.
+完成功能合并之后, 一般云端的分支会自动删除, 但是本地的还会保留, 此时本地应切换回 main 分支, 同时与远程同步.
 
-    ```bash
-    # 1. 切换回主分支
-    git checkout main
+```bash
+# 1. 切换回主分支
+git checkout main
 
-    # 2. 拉取主分支最新代码（保持与远程同步）
-    git pull origin main
+# 2. 拉取主分支最新代码（保持与远程同步）
+git pull origin main
 
-    # 3. 创建新的功能分支
-    git checkout -b feature-new
+# 3. 创建新的功能分支
+git checkout -b feature-new
 
-    # 4. 开始新的功能的开发
-    ...
+# 4. 开始新的功能的开发
+...
 
-    # 5. 也删除已合并的本地分支
-    git branch -d feature-x  # 如果你不确定是否已经合并，建议用 -d（不是 -D）安全一些。
-    ```
+# 5. 也删除已合并的本地分支
+git branch -d feature-x  # 如果你不确定是否已经合并，建议用 -d（不是 -D）安全一些。
+```
 
 ### 5. 处理合并
-
----
 
 ## 前期协同
 
@@ -172,7 +169,6 @@ if __name__ == "__main__":
 ```
 进行局部测试
 
----
 
 ### 后续重点泛化性优化方向
 
